@@ -64,6 +64,35 @@ bool BundleManagerInternal::GetCallerAppIdFromBms(const std::string& bundleName,
     return true;
 }
 
+bool BundleManagerInternal::GetAppIdAndAppIdentifierFromBms(const std::string& bundleName,
+    std::string& appId, std::string& appIdentifier)
+{
+    auto bundleMgr = GetBundleManager();
+    if (bundleMgr == nullptr) {
+        HILOGE("failed to get bms");
+        return false;
+    }
+    int32_t activeAccountId = 0;
+    ErrCode err = QueryOsAccount(activeAccountId);
+    if (err != ERR_OK) {
+        HILOGE("QueryOsAccount failed, err: %{public}d", err);
+        return false;
+    }
+
+    AppExecFwk::BundleInfo bundleInfo;
+    int32_t flags = static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_SIGNATURE_INFO);
+    ErrCode ret = bundleMgr->GetBundleInfoV9(bundleName, flags, bundleInfo, activeAccountId);
+    if (ret != ERR_OK) {
+        HILOGE("GetBundleInfoV9 failed for bundleName: %{public}s", GetAnonymStr(bundleName).c_str());
+        return false;
+    }
+
+    appId = bundleInfo.signatureInfo.appId;
+    appIdentifier = bundleInfo.signatureInfo.appIdentifier;
+    HILOGD("appId:%s, appIdentifier:%s", GetAnonymStr(appId).c_str(), GetAnonymStr(appIdentifier).c_str());
+    return true;
+}
+
 bool BundleManagerInternal::GetSpecifyBundleNameFromBms(int32_t callingUid, std::string& bundleName)
 {
     auto bundleMgr = GetBundleManager();
@@ -395,21 +424,6 @@ sptr<AppExecFwk::IBundleMgr> BundleManagerInternal::GetBundleManager()
     return iface_cast<AppExecFwk::IBundleMgr>(bmsProxy);
 }
 
-sptr<AppExecFwk::IDistributedBms> BundleManagerInternal::GetDistributedBundleManager()
-{
-    sptr<ISystemAbilityManager> samgrProxy = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
-    if (samgrProxy == nullptr) {
-        HILOGE("failed to get samgrProxy from dbms");
-        return nullptr;
-    }
-    sptr<IRemoteObject> dbmsProxy = samgrProxy->GetSystemAbility(DISTRIBUTED_BUNDLE_MGR_SERVICE_SYS_ABILITY_ID);
-    if (dbmsProxy == nullptr) {
-        HILOGE("failed to get dbmsProxy from dbms");
-        return nullptr;
-    }
-    return iface_cast<AppExecFwk::IDistributedBms>(dbmsProxy);
-}
-
 int32_t BundleManagerInternal::GetUidFromBms(const std::string& bundleName)
 {
     auto bundleMgr = GetBundleManager();
@@ -520,7 +534,7 @@ ErrCode BundleManagerInternal::QueryOsAccount(int32_t& activeAccountId)
 }
 
 bool BundleManagerInternal::GetSrcAppIdentifierVec(std::string appServiceCapabilities,
-    std::vector<std::string>& srcAppIdentifierVec)
+    std::vector<std::string>& srcAppIdentifierVec, const std::string& bundleName)
 {
     cJSON* json = cJSON_Parse(appServiceCapabilities.c_str());
     if (json == nullptr) {
@@ -555,6 +569,10 @@ bool BundleManagerInternal::GetSrcAppIdentifierVec(std::string appServiceCapabil
         }
     } else {
         srcAppIdentifierVec.push_back(appidString);
+    }
+    for (std::string srcAppIdentifier : srcAppIdentifierVec) {
+        HILOGI("bundleName: %{public}s, srcAppIdentifier: %{public}s.",
+            bundleName.c_str(), GetAnonymStr(srcAppIdentifier).c_str());
     }
     cJSON_Delete(json);
     return true;

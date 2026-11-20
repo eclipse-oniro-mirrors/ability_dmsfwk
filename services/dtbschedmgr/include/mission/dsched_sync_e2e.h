@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -49,10 +49,11 @@ public:
     void SetDeviceCfg();
     bool CheckDeviceCfg();
     bool CheckCtrlRule();
-    bool CheckBundleContinueConfig(const std::string &bundleName);
     bool CheckMDMCtrlRule(const std::string &bundleName);
     bool QueryMDMControl();
     bool IsMDMControl();
+    bool IsMDMControlWithExemption(const std::string &bundleName, int32_t serviceType, int32_t accountId);
+    int32_t GetActiveAccountId();
     void SubscriptionAccount();
     void UnsubscriptionAccount();
     void SetMdmControl(bool isMdmControl);
@@ -61,9 +62,7 @@ private:
     void TryTwice(const std::function<DistributedKv::Status()> &func) const;
     bool CheckKvStore();
     DistributedKv::Status GetKvStore();
-    bool IsValidPath(const std::string &inFilePath, std::string &realFilePath);
-    bool UpdateWhiteList(const std::string &cfgJsonStr);
-    int32_t LoadContinueConfig();
+    std::vector<std::string> GetAllowedDistributeAbilityConnBundlesStub(int32_t serviceType, int32_t accountId);
 
     static std::mutex mutex_;
     static std::shared_ptr<DmsKvSyncE2E> instance_;
@@ -75,8 +74,6 @@ private:
     std::atomic<bool> isCfgDevices_ = false;
     std::map<std::string, bool> deviceSyncRecord_;
     std::atomic<bool> isForbidSendAndRecv_ = false;
-    std::string continueCfgFullPath_ = "";
-    std::vector<std::string> whiteList_;
     std::atomic<bool> isMDMControl_ = false;
     std::shared_ptr<AccountConstraintSubscriber> osAccountConstraintSubscriber_ = nullptr;
 };

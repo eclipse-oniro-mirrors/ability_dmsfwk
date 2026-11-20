@@ -27,6 +27,10 @@ using namespace AAFwk;
 
 namespace OHOS {
 namespace DistributedSchedule {
+namespace {
+constexpr int32_t NOTIFY_TYPE_UNINSTALL_STATE = 15;
+}
+
 class CommonEventListenerTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -65,6 +69,10 @@ void CommonEventListenerTest::SetUp()
     matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_ADDED);
     matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_REMOVED);
     matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_CHANGED);
+    matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGIN);
+    matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGOUT);
+    matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGOFF);
+    matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_TOKEN_INVALID);
     EventFwk::CommonEventSubscribeInfo subscribeInfo(matchingSkills);
     applyMonitor = std::make_shared<CommonEventListener>(subscribeInfo);
 }
@@ -135,6 +143,64 @@ HWTEST_F(CommonEventListenerTest, OnReceiveEvent002, TestSize.Level3)
     eventData.SetWant(want);
     EXPECT_NO_FATAL_FAILURE(applyMonitor->OnReceiveEvent(eventData));
     DTEST_LOG << "CommonEventListenerTest OnReceiveEvent002 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnReceiveEvent003
+ * @tc.desc: call OnReceiveEvent with distributed account events
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventListenerTest, OnReceiveEvent003, TestSize.Level3)
+{
+    DTEST_LOG << "CommonEventListenerTest OnReceiveEvent003 start" << std::endl;
+    AAFwk::Want want;
+    EventFwk::CommonEventData eventData;
+
+    want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGIN);
+    eventData.SetWant(want);
+    eventData.SetCode(100);
+    EXPECT_NO_FATAL_FAILURE(applyMonitor->OnReceiveEvent(eventData));
+
+    want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGOUT);
+    eventData.SetWant(want);
+    EXPECT_NO_FATAL_FAILURE(applyMonitor->OnReceiveEvent(eventData));
+
+    want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGOFF);
+    eventData.SetWant(want);
+    EXPECT_NO_FATAL_FAILURE(applyMonitor->OnReceiveEvent(eventData));
+
+    want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_TOKEN_INVALID);
+    eventData.SetWant(want);
+    EXPECT_NO_FATAL_FAILURE(applyMonitor->OnReceiveEvent(eventData));
+
+    DTEST_LOG << "CommonEventListenerTest OnReceiveEvent003 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnReceiveEvent004
+ * @tc.desc: verify PACKAGE_CHANGED with UNINSTALL_STATE type is filtered out
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventListenerTest, OnReceiveEvent004, TestSize.Level3)
+{
+    DTEST_LOG << "CommonEventListenerTest OnReceiveEvent004 start" << std::endl;
+    AAFwk::Want want;
+    EventFwk::CommonEventData eventData;
+    want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_CHANGED);
+    want.SetParam("type", NOTIFY_TYPE_UNINSTALL_STATE);
+    eventData.SetWant(want);
+    EXPECT_NO_FATAL_FAILURE(applyMonitor->OnReceiveEvent(eventData));
+
+    want.SetParam("type", 0);
+    eventData.SetWant(want);
+    EXPECT_NO_FATAL_FAILURE(applyMonitor->OnReceiveEvent(eventData));
+
+    AAFwk::Want wantNoType;
+    wantNoType.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_CHANGED);
+    eventData.SetWant(wantNoType);
+    EXPECT_NO_FATAL_FAILURE(applyMonitor->OnReceiveEvent(eventData));
+
+    DTEST_LOG << "CommonEventListenerTest OnReceiveEvent004 end" << std::endl;
 }
 }
 }

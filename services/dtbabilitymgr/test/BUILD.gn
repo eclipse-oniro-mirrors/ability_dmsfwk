@@ -45,9 +45,6 @@ dtbabilitymgr_external_deps = [
   "bundle_framework:appexecfwk_core",
   "c_utils:utils",
   "device_auth:deviceauth_sdk",
-  "device_manager:devicemanagersdk",
-  "dmsfwk:common_sdk",
-  "dmsfwk:continuation_manager",
   "eventhandler:libeventhandler",
   "ffrt:libffrt",
   "hilog:libhilog",
@@ -58,6 +55,9 @@ dtbabilitymgr_external_deps = [
   "safwk:system_ability_fwk",
   "samgr:samgr_proxy",
 ]
+if (!dmsfwk_disable_distributedsched_service) {
+  dtbabilitymgr_external_deps += [ "device_manager:devicemanagersdk" ]
+}
 if (os_account_part) {
   dtbabilitymgr_external_deps += [ "os_account:os_account_innerkits" ]
 }
@@ -96,8 +96,12 @@ ohos_unittest("continuationmanagertest") {
   deps =
       [ "${distributed_service}/dtbabilitymgr:distributed_ability_manager_svr" ]
   if (is_standard_system) {
+    deps += [
+      "${dms_path}/interfaces/innerkits/common:common_sdk",
+      "${dms_path}/interfaces/innerkits/continuation_manager:continuation_manager",
+    ]
     external_deps = dtbabilitymgr_external_deps
-    public_deps = dtbabilitymgr_public_deps
+    deps += dtbabilitymgr_public_deps
   }
   part_name = "dmsfwk"
 }
@@ -118,16 +122,22 @@ ohos_unittest("distributedabilitymanagerservicetest") {
   ldflags = [ "-rdynamic" ]
   configs += dtbabilitymgr_configs
   if (is_standard_system) {
+    deps = [
+      "${dms_path}/interfaces/innerkits/common:common_sdk",
+      "${dms_path}/interfaces/innerkits/continuation_manager:continuation_manager",
+    ]
     external_deps = dtbabilitymgr_external_deps
-    public_deps = dtbabilitymgr_public_deps
+    deps += dtbabilitymgr_public_deps
   }
   part_name = "dmsfwk"
 }
 
 group("unittest") {
   testonly = true
-  deps = [
-    ":continuationmanagertest",
-    ":distributedabilitymanagerservicetest",
-  ]
+  if (!dmsfwk_disable_distributedsched_service) {
+    deps = [
+      ":continuationmanagertest",
+      ":distributedabilitymanagerservicetest",
+    ]
+  }
 }

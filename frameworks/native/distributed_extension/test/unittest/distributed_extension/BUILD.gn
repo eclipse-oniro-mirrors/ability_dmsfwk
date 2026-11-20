@@ -39,6 +39,7 @@ ohos_unittest("distributed_extension_js_test") {
 
   external_deps = [
     "ability_base:want",
+    "ability_runtime:ability_connect_callback_stub",
     "ability_runtime:ability_context_native",
     "ability_runtime:abilitykit_native",
     "ability_runtime:app_context",
@@ -148,6 +149,7 @@ ohos_unittest("distributed_extension_proxy_test") {
     integer_overflow = true
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
     blocklist = "${dms_path}/services/dtbschedmgr/test/cfi_blocklist.txt"
   }
@@ -162,6 +164,7 @@ ohos_unittest("distributed_extension_context_js_test") {
 
   sources = [
     "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_context.cpp",
+    "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_error_utils.cpp",
     "${dms_path}/frameworks/native/distributed_extension/test/mock/napi/src/napi_mock.cpp",
     "distributed_extension_context_js_test.cpp",
   ]
@@ -179,6 +182,7 @@ ohos_unittest("distributed_extension_context_js_test") {
   external_deps = [
     "ability_base:configuration",
     "ability_base:want",
+    "ability_runtime:ability_connect_callback_stub",
     "ability_runtime:ability_context_native",
     "ability_runtime:ability_manager",
     "ability_runtime:ability_start_options",
@@ -213,11 +217,80 @@ ohos_unittest("distributed_extension_context_js_test") {
   use_exceptions = true
 }
 
+ohos_unittest("distributed_extension_error_utils_test") {
+  module_out_path = module_output_path
+
+  sources = [
+    "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_error_utils.cpp",
+    "distributed_extension_error_utils_test.cpp",
+  ]
+
+  include_dirs = [
+    "${dms_path}/frameworks/native/distributed_extension/include",
+    "${dms_path}/common/include/",
+  ]
+
+  deps = []
+
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gmock_main",
+    "hilog:libhilog",
+  ]
+
+  cflags = [ "--coverage" ]
+  ldflags = [ "--coverage" ]
+  cflags_cc = [ "--coverage" ]
+
+  use_exceptions = true
+}
+
+ohos_unittest("distributed_extension_context_test") {
+  module_out_path = module_output_path
+  sources = [
+    "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_context.cpp",
+    "distributed_extension_context_test.cpp",
+  ]
+  include_dirs = [
+    "${dms_path}/frameworks/native/distributed_extension/include",
+    "${dms_path}/common/include/",
+  ]
+  deps = [ "${dms_path}/common:distributed_sched_utils" ]
+  external_deps = [
+    "ability_base:want",
+    "ability_runtime:ability_connect_callback_stub",
+    "ability_runtime:ability_context_native",
+    "ability_runtime:ability_manager",
+    "ability_runtime:abilitykit_native",
+    "ability_runtime:app_context",
+    "ability_runtime:extensionkit_native",
+    "ability_runtime:napi_common",
+    "ability_runtime:runtime",
+    "bundle_framework:appexecfwk_base",
+    "bundle_framework:appexecfwk_core",
+    "c_utils:utils",
+    "eventhandler:libeventhandler",
+    "googletest:gmock_main",
+    "hilog:libhilog",
+    "ipc:ipc_core",
+    "ipc:ipc_napi",
+    "napi:ace_napi",
+    "safwk:system_ability_fwk",
+    "samgr:samgr_proxy",
+  ]
+  cflags = [ "--coverage" ]
+  ldflags = [ "--coverage" ]
+  cflags_cc = [ "--coverage" ]
+  use_exceptions = true
+}
+
 ohos_unittest("distributed_extension_base_test") {
   module_out_path = module_output_path
 
   sources = [
     "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension.cpp",
+    "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_context.cpp",    
+    "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_error_utils.cpp",
     "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_context_ets.cpp",
     "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_ets.cpp",
     "${dms_path}/frameworks/native/distributed_extension/src/distributed_extension_ets_loader.cpp",
@@ -240,6 +313,7 @@ ohos_unittest("distributed_extension_base_test") {
 
   external_deps = [
     "ability_base:want",
+    "ability_runtime:ability_connect_callback_stub",
     "ability_runtime:ability_context_native",
     "ability_runtime:abilitykit_native",
     "ability_runtime:ani_common",
@@ -258,6 +332,7 @@ ohos_unittest("distributed_extension_base_test") {
     "hitrace:hitrace_meter",
     "ipc:ipc_core",
     "ipc:ipc_napi",
+    "ipc:rpc_taihe",
     "napi:ace_napi",
     "runtime_core:ani",
     "safwk:system_ability_fwk",
@@ -312,6 +387,7 @@ ohos_unittest("distributed_connection_test") {
     integer_overflow = true
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
   }
 
@@ -379,6 +455,8 @@ group("distributed_extension_ability_test") {
     deps = [
       ":distributed_extension_base_test",
       ":distributed_extension_context_js_test",
+      ":distributed_extension_context_test",
+      ":distributed_extension_error_utils_test",
       ":distributed_extension_js_test",
       ":distributed_extension_proxy_test",
       ":distributed_extension_stub_test",

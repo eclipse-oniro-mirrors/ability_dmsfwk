@@ -144,26 +144,31 @@ bool DmsContinueTime::GetPull()
 
 void DmsContinueTime::SetSrcBundleName(const std::string bundleName)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     srcInfo_.bundleName = bundleName;
 }
 
 void DmsContinueTime::SetSrcAbilityName(const std::string abilityName)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     srcInfo_.abilityName = abilityName;
 }
 
 void DmsContinueTime::SetDstBundleName(const std::string bundleName)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     dstInfo_.bundleName = bundleName;
 }
 
 void DmsContinueTime::SetDstAbilityName(const std::string abilityName)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     dstInfo_.abilityName = abilityName;
 }
 
 void DmsContinueTime::SetNetWorkId(const std::string srcNetWorkId, const std::string dstNetWorkId)
 {
+    std::lock_guard<std::mutex> lock(mutex_);
     srcInfo_.netWorkId = srcNetWorkId;
     dstInfo_.netWorkId = dstNetWorkId;
 }
@@ -231,6 +236,54 @@ void DmsContinueTime::SetSaveDataDurationEnd(const int64_t time)
 DmsDuration DmsContinueTime::GetSaveDataDuration()
 {
     return saveDataDuration_;
+}
+
+void DmsContinueTime::SetStartAbilityTime(const std::string& bundleName, const int64_t time)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    startAbilityTime_ = std::make_pair(bundleName, time);
+}
+
+int64_t DmsContinueTime::GetStartAbilityTime()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return startAbilityTime_.second;
+}
+
+std::pair<std::string, int64_t> DmsContinueTime::GetStartAbilityTimePair()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return startAbilityTime_;
+}
+
+int64_t DmsContinueTime::GetAppLaunchTime(const std::string& bundleName)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (startAbilityTime_.second == 0 || startAbilityTime_.first != bundleName) {
+        startAbilityTime_ = {"", 0};
+        return 0;
+    }
+    auto now = std::chrono::system_clock::now();
+    auto nowMs = std::chrono::time_point_cast<std::chrono::milliseconds>(now);
+    auto currentTime = nowMs.time_since_epoch().count();
+    int64_t appLaunchTime = 0;
+    if (currentTime >= startAbilityTime_.second) {
+        appLaunchTime = currentTime - startAbilityTime_.second;
+    }
+    startAbilityTime_ = {"", 0};
+    return appLaunchTime;
+}
+
+std::string DmsContinueTime::GetSourceNetworkId()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return srcInfo_.netWorkId;
+}
+
+std::string DmsContinueTime::GetSinkNetworkId()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return dstInfo_.netWorkId;
 }
 
 std::string DmsContinueTime::WriteDurationInfo(DmsDuration duration)
@@ -392,14 +445,16 @@ void DmsContinueTime::DealDurationPush()
 
 void DmsContinueTime::AppendInfo()
 {
+    std::string localInfo;
+
     if (isPull_) {
         SetDeviceNamePull();
         DealDurationPull();
-        appendInfo_.append("PULL\n");
+        localInfo.append("PULL\n");
     } else {
         SetDeviceNamePush();
         DealDurationPush();
-        appendInfo_.append("PUSH\n");
+        localInfo.append("PUSH\n");
     }
 
     std::stringstream str;
@@ -417,28 +472,31 @@ void DmsContinueTime::AppendInfo()
         << "Bundle Name : " << std::setw(DMSDURATION_SPACE) << std::left
         << dstInfo_.bundleName
         << "Ability Name : " << dstInfo_.abilityName << "\n";
-    appendInfo_.append(str.str());
-    appendInfo_.append("------------------------------------------------------------------------------------\n");
+
+    localInfo.append(str.str());
+    localInfo.append("------------------------------------------------------------------------------------\n");
 
     {
-        std::lock_guard<std::mutex> vecLock(infoMutex_);
+        std::lock_guard<std::mutex> lock(infoMutex_);
+
         for (auto duration : durationInfo_) {
-            appendInfo_.append(duration.GetDurationName().c_str());
-            appendInfo_.append(duration.GetStrTime().c_str());
-            appendInfo_.append("\n");
+            localInfo.append(duration.GetDurationName());
+            localInfo.append(duration.GetStrTime());
+            localInfo.append("\n");
         }
 
         if (timeInfoList_.size() >= DMSDURATION_MAXSIZE) {
             timeInfoList_.pop_front();
         }
-        timeInfoList_.push_back(appendInfo_);
-        appendInfo_.clear();
+
+        timeInfoList_.push_back(std::move(localInfo));
         durationInfo_.clear();
     }
 }
 
 void DmsContinueTime::ShowInfo(std::string& result)
 {
+    std::lock_guard<std::mutex> lock(infoMutex_);
     int32_t nIdx = 1;
     for (const auto& info : timeInfoList_) {
         result.append("[" + std::to_string(nIdx) + "]\n");

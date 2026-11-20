@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -15,14 +15,23 @@
 
 #include "mission/dsched_sync_e2e.h"
 
-#include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <parameter.h>
 
+#ifdef DMS_CHECK_EDM
+#include "application_manager_proxy.h"
+#endif
+#include "bundle/bundle_manager_internal.h"
+#include "dtbschedmgr_log.h"
 #include "config_policy_utils.h"
+#ifdef DMS_CHECK_EDM
+#include "edm_constants.h"
+#endif
+#include "ipc_skeleton.h"
+#include "message_parcel.h"
 #include "parameters.h"
 #include "securec.h"
+#include "want.h"
 
 namespace OHOS {
 namespace DistributedSchedule {
@@ -36,9 +45,6 @@ const char DETERMINE_DEVICE_TYPE_KEY[] = "persist.distributed_scene.sys_settings
 static const int32_t FORBID_SEND_FORBID_RECV = 0;
 static const int32_t ALLOW_SEND_ALLOW_RECV = 1;
 const std::string PARAM_DISTRIBUTED_DATAFILES_TRANS_CTRL = "persist.distributed_scene.datafiles_trans_ctrl";
-const std::string CONTINUE_CONFIG_RELATIVE_PATH = "etc/distributedhardware/dms/continue_config.json";
-const std::string ALLOW_APP_LIST_KEY = "allow_applist";
-constexpr int32_t MAX_CONFIG_PATH_LEN = 1024;
 const std::string CONSTRAINT = "constraint.distributed.transmission.outgoing";
 constexpr const char *TRANSMISSION_OUTGOING = "constraint.distributed.transmission.outgoing";
 }  // namespace
@@ -90,11 +96,6 @@ void DmsKvSyncE2E::SetDeviceCfg()
     if (contralType == FORBID_SEND_FORBID_RECV) {
         isForbidSendAndRecv_ = true;
     }
-
-    int32_t result = LoadContinueConfig();
-    if (result != ERR_OK) {
-        HILOGE("Load continue config fail, result %{public}d.", result);
-    }
 }
 
 bool DmsKvSyncE2E::CheckDeviceCfg()
@@ -106,13 +107,7 @@ bool DmsKvSyncE2E::CheckDeviceCfg()
 bool DmsKvSyncE2E::CheckMDMCtrlRule(const std::string &bundleName)
 {
     HILOGD("called.");
-    if (isMDMControl_.load()) {
-        if (!CheckBundleContinueConfig(bundleName)) {
-            HILOGI("CheckMDMCtrlRule is true.");
-            return true;
-        }
-    }
-    return false;
+    return isMDMControl_.load();
 }
 
 bool DmsKvSyncE2E::CheckCtrlRule()
@@ -122,132 +117,6 @@ bool DmsKvSyncE2E::CheckCtrlRule()
         HILOGE("The device is a special device and checkCtrlRule fail");
         return false;
     }
-    return true;
-}
-
-bool DmsKvSyncE2E::IsValidPath(const std::string &inFilePath, std::string &realFilePath)
-{
-    char path[PATH_MAX + 1] = { 0 };
-    if (inFilePath.empty() || inFilePath.length() > PATH_MAX || inFilePath.length() + 1 > MAX_CONFIG_PATH_LEN ||
-        realpath(inFilePath.c_str(), path) == nullptr) {
-        HILOGE("Get continue config file real path fail, inFilePath %{public}s.", GetAnonymStr(inFilePath).c_str());
-        return false;
-    }
-
-    realFilePath = std::string(path);
-    if (realFilePath.empty()) {
-        HILOGE("Real file path is empty.");
-        return false;
-    }
-    if (!std::filesystem::exists(realFilePath)) {
-        HILOGE("The real file path %{public}s does not exist in the file system.", GetAnonymStr(realFilePath).c_str());
-        realFilePath = "";
-        return false;
-    }
-    HILOGD("The real file path %{public}s exist in the file system.", GetAnonymStr(realFilePath).c_str());
-    return true;
-}
-
-bool DmsKvSyncE2E::UpdateWhiteList(const std::string &cfgJsonStr)
-{
-    cJSON *inJson = nullptr;
-    cJSON *allowList = nullptr;
-    bool isSuccess = false;
-    do {
-        inJson = cJSON_Parse(cfgJsonStr.c_str());
-        if (inJson == nullptr) {
-            HILOGE("parse continue config json file stream to json fail.");
-            break;
-        }
-
-        allowList = cJSON_GetObjectItem(inJson, ALLOW_APP_LIST_KEY.c_str());
-        if (allowList == nullptr || !cJSON_IsArray(allowList)) {
-            HILOGE("allow app list array is not in continue config json file.");
-            break;
-        }
-
-        std::lock_guard<std::mutex> lock(kvStorePtrMutex_);
-        for (int32_t i = 0; i < cJSON_GetArraySize(allowList); i++) {
-            cJSON *iAllowAppJson = cJSON_GetArrayItem(allowList, i);
-            if (!cJSON_IsString(iAllowAppJson)) {
-                HILOGE("allow app list [%{public}d] is not string.", i);
-                continue;
-            }
-
-            std::string iAllowAppStr = std::string(cJSON_GetStringValue(iAllowAppJson));
-            HILOGI("allow app list show [%{public}d] : [%{public}s].", i, iAllowAppStr.c_str());
-            whiteList_.push_back(iAllowAppStr);
-        }
-        isSuccess = true;
-    } while (false);
-
-    if (inJson != nullptr) {
-        cJSON_Delete(inJson);
-        inJson = nullptr;
-    }
-    return isSuccess;
-}
-
-int32_t DmsKvSyncE2E::LoadContinueConfig()
-{
-    HILOGD("Load continue config, continueCfgFullPath %{public}s.", GetAnonymStr(continueCfgFullPath_).c_str());
-    std::string tempPath = continueCfgFullPath_;
-    if ((continueCfgFullPath_.empty() || !IsValidPath(tempPath, continueCfgFullPath_))) {
-        char cfgPathBuf[MAX_CONFIG_PATH_LEN] = { 0 };
-        char *filePath  = GetOneCfgFile(CONTINUE_CONFIG_RELATIVE_PATH.c_str(), cfgPathBuf, MAX_CONFIG_PATH_LEN);
-        if (filePath == nullptr || filePath != cfgPathBuf) {
-            HILOGE("Not find continue config file, relative path %{public}s.",
-                GetAnonymStr(CONTINUE_CONFIG_RELATIVE_PATH).c_str());
-            continueCfgFullPath_ = "";
-            return ERR_OK;
-        }
-        continueCfgFullPath_ = std::string(filePath);
-        HILOGD("Get Continue config file full path success, cfgFullPath %{public}s.",
-            GetAnonymStr(continueCfgFullPath_).c_str());
-    }
-
-    tempPath = continueCfgFullPath_;
-    if (!IsValidPath(tempPath, continueCfgFullPath_)) {
-        HILOGE("Continue config full path is invalid, cfgFullPath %{public}s.",
-            GetAnonymStr(continueCfgFullPath_).c_str());
-        return DMS_PERMISSION_DENIED;
-    }
-    std::ifstream in;
-    in.open(continueCfgFullPath_.c_str(), std::ios::binary | std::ios::in);
-    if (!in.is_open()) {
-        HILOGE("Open continue config json file fail, cfgFullPath %{public}s.",
-            GetAnonymStr(continueCfgFullPath_).c_str());
-        return DMS_PERMISSION_DENIED;
-    }
-
-    std::string cfgFileContent;
-    in.seekg(0, std::ios::end);
-    cfgFileContent.resize(in.tellg());
-    in.seekg(0, std::ios::beg);
-    in.rdbuf()->sgetn(&cfgFileContent[0], cfgFileContent.size());
-    in.close();
-
-    if (!UpdateWhiteList(cfgFileContent)) {
-        HILOGE("Update allow app list fail, cfgFullPath %{public}s.",
-            GetAnonymStr(continueCfgFullPath_).c_str());
-        return DMS_PERMISSION_DENIED;
-    }
-    HILOGD("Load continue config success, cfgFullPath %{public}s.", GetAnonymStr(continueCfgFullPath_).c_str());
-    return ERR_OK;
-}
-
-bool DmsKvSyncE2E::CheckBundleContinueConfig(const std::string &bundleName)
-{
-    std::lock_guard<std::mutex> lock(kvStorePtrMutex_);
-    auto it = std::find(whiteList_.begin(), whiteList_.end(), bundleName);
-    if (it == whiteList_.end()) {
-        HILOGE("Current app is not allow to continue in config file, bundleName %{public}s, cfgPath %{public}s.",
-            bundleName.c_str(), GetAnonymStr(continueCfgFullPath_).c_str());
-        return false;
-    }
-
-    HILOGD("Current app is allow to continue in config file, bundleName %{public}s, cfgPath %{public}s.",
-        bundleName.c_str(), GetAnonymStr(continueCfgFullPath_).c_str());
     return true;
 }
 
@@ -403,6 +272,56 @@ bool DmsKvSyncE2E::IsMDMControl()
     return isMDMControl_.load();
 }
 
+int32_t DmsKvSyncE2E::GetActiveAccountId()
+{
+#ifdef OS_ACCOUNT_PART
+    std::vector<int32_t> ids;
+    ErrCode err = AccountSA::OsAccountManager::QueryActiveOsAccountIds(ids);
+    if (err == ERR_OK && !ids.empty()) {
+        return ids[0];
+    }
+#endif
+    return 0;
+}
+
+bool DmsKvSyncE2E::IsMDMControlWithExemption(const std::string &bundleName, int32_t serviceType, int32_t accountId)
+{
+#ifndef DMS_CHECK_EDM
+    HILOGI("DMS_CHECK_EDM not defined, allow all operations");
+    return false;
+#else
+#ifdef OS_ACCOUNT_PART
+    HILOGI("IsMDMControlWithExemption called, bundleName: %{public}s, serviceType: %{public}d, accountId: %{public}d",
+        GetAnonymStr(bundleName).c_str(), serviceType, accountId);
+
+    std::string appId;
+    std::string appIdentifier;
+    if (!BundleManagerInternal::GetAppIdAndAppIdentifierFromBms(bundleName, appId, appIdentifier)) {
+        HILOGE("GetAppIdAndAppIdentifierFromBms failed for bundleName: %{public}s",
+            GetAnonymStr(bundleName).c_str());
+        return true;
+    }
+    HILOGI("Get appId: %{public}s, appIdentifier: %{public}s for bundleName: %{public}s",
+        GetAnonymStr(appId).c_str(), GetAnonymStr(appIdentifier).c_str(), GetAnonymStr(bundleName).c_str());
+
+    std::vector<std::string> allowedList = GetAllowedDistributeAbilityConnBundlesStub(serviceType, accountId);
+    if (!appIdentifier.empty()) {
+        auto idIt = std::find(allowedList.begin(), allowedList.end(), appIdentifier);
+        if (idIt != allowedList.end()) {
+            HILOGI("AppIdentifier %{public}s is in exemption list, allow access",
+                GetAnonymStr(appIdentifier).c_str());
+            return false;
+        }
+    }
+    HILOGI("Neither AppId %{public}s nor AppIdentifier %{public}s is in exemption list, block access",
+        GetAnonymStr(appId).c_str(), GetAnonymStr(appIdentifier).c_str());
+    return true;
+#else
+    return false;
+#endif
+#endif
+}
+
 void DmsKvSyncE2E::SetMdmControl(bool isMdmControl)
 {
     isMDMControl_.store(isMdmControl);
@@ -430,6 +349,45 @@ void AccountConstraintSubscriber::OnConstraintChanged(
     HILOGI("localId: %{private}d, constraint: %{public}s, isEnabled: %{public}d",
         constraintData.localId, constraintData.constraint.c_str(), constraintData.isEnabled);
     DmsKvSyncE2E::GetInstance()->SetMdmControl(constraintData.isEnabled);
+}
+
+std::vector<std::string> DmsKvSyncE2E::GetAllowedDistributeAbilityConnBundlesStub(
+    int32_t serviceType, int32_t accountId)
+{
+#ifdef DMS_CHECK_EDM
+    HILOGI("GetAllowedDistributeAbilityConnBundlesStub called, serviceType: %{public}d, accountId: %{public}d",
+        serviceType, accountId);
+    HILOGI("Strict control mode: return empty list, all apps will be blocked");
+    if (serviceType != COLLABORATION_SERVICE) {
+        HILOGI("ServiceType %{public}d is not COLLABORATION_SERVICE, return empty list", serviceType);
+        return {};
+    }
+#ifdef OS_ACCOUNT_PART
+
+    auto proxy = EDM::ApplicationManagerProxy::GetApplicationManagerProxy();
+    if (proxy == nullptr) {
+        HILOGE("Failed to get ApplicationManagerProxy");
+        return {};
+    }
+    std::vector<std::string> appIdentifiers;
+    int32_t ret = proxy->GetAllowedDistributeAbilityConnBundles(serviceType, accountId, appIdentifiers);
+    if (ret != ERR_OK) {
+        HILOGE("GetAllowedDistributeAbilityConnBundles failed, ret: %{public}d", ret);
+        return {};
+    }
+    HILOGI("GetAllowedDistributeAbilityConnBundles success, got %{public}zu items", appIdentifiers.size());
+    for (const auto& appId : appIdentifiers) {
+        HILOGI("Allowed appId: %{public}s", GetAnonymStr(appId).c_str());
+    }
+    return appIdentifiers;
+#else
+    HILOGI("OS_ACCOUNT_PART not defined, return empty list");
+    return {};
+#endif
+#else
+    HILOGI("DMS_CHECK_EDM not defined, return empty list");
+    return {};
+#endif
 }
 }  // namespace DistributedSchedule
 }  // namespace OHOS

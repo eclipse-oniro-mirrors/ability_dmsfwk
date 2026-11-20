@@ -18,6 +18,7 @@
 
 #include <memory>
 #include <mutex>
+#include <condition_variable>
 #include <set>
 #include <unordered_map>
 
@@ -33,6 +34,7 @@
 #include "datashare_manager.h"
 #include "distributed_sched_stub.h"
 #include "distributed_sched_continuation.h"
+#include "distributed_intent_plugin.h"
 #include "dms_callback_task.h"
 #include "dsched_collaborate_callback_mgr.h"
 #include "idms_interactive_adapter.h"
@@ -100,6 +102,8 @@ public:
     void OnStop(const SystemAbilityOnDemandReason &stopReason) override;
     int32_t OnIdle(const SystemAbilityOnDemandReason& idleReason) override;
     void OnActive(const SystemAbilityOnDemandReason &activeReason) override;
+    int32_t OnRemoteRequest(uint32_t code, MessageParcel& data,
+        MessageParcel& reply, MessageOption& option) override;
 
     /**
      * @brief If SA is pulled by root and not networked with other devices, uninstall SA after creating the database
@@ -219,6 +223,10 @@ public:
         uint32_t accessToken, int32_t extensionType) override;
     int32_t StopExtensionAbilityFromRemote(const OHOS::AAFwk::Want& remoteWant, const CallerInfo& callerInfo,
         const AccountInfo& accountInfo, int32_t extensionType) override;
+    int32_t StartRemoteIntent(const OHOS::AAFwk::Want& want,
+        const IntentCallerInfo& callerInfo, const sptr<IRemoteObject>& resultCallback) override;
+    int32_t SendIntentResult(const OHOS::AAFwk::Want& want,
+        const IntentCallerInfo& callerInfo, const std::string& msg) override;
     int32_t CheckTargetPermission(const OHOS::AAFwk::Want& want, const CallerInfo& callerInfo,
         const AccountInfo& accountInfo, int32_t flag, bool needQueryExtension);
     int32_t CheckTargetPermission4DiffBundle(const OHOS::AAFwk::Want& want, const CallerInfo& callerInfo,
@@ -232,7 +240,12 @@ public:
     int32_t ContinueStateCallbackUnRegister(int32_t missionId, std::string bundleName, std::string moduleName,
         std::string abilityName);
     void SetCallerExtraInfo(CallerInfo &callerInfo, uint32_t accessToken, uint32_t specifyTokenId);
+    std::string GetBundleNameFromToken(uint32_t accessToken, uint32_t specifyTokenId);
     bool IsTargetPermission(const OHOS::AAFwk::Want &want);
+    void SetDExtensionConnected(bool connected);
+    bool CheckMDMControlByUid(int32_t uid);
+    void EnsureIntentPluginLoaded();
+    std::shared_ptr<IIntentPlugin> GetIntentPlugin();
 
 #ifdef DMSFWK_INTERACTIVE_ADAPTER
     bool CheckRemoteOsType(const std::string& netwokId) override;
@@ -257,6 +270,7 @@ private:
     void InitCommonEventListener();
     int32_t GetCallerInfo(const std::string &localDeviceId, int32_t callerUid, uint32_t accessToken,
         CallerInfo &callerInfo);
+    std::string GetBundleNameFromConnectAbilityMap(const sptr<IRemoteObject>& connect);
     void RemoteConnectAbilityMappingLocked(const sptr<IRemoteObject>& connect, const std::string& localDeviceId,
         const std::string& remoteDeviceId, const AppExecFwk::ElementName& element, const CallerInfo& callerInfo,
         TargetComponent targetComponent);
@@ -335,6 +349,16 @@ private:
     void NotifyCollaborateEventWithSessions(const std::list<ConnectAbilitySession> &sessionsList,
         DSchedEventState state, int32_t ret);
     bool CheckCallingUid();
+    bool VerifyContinueStateCallbackCaller(const std::string &bundleName);
+    int32_t ScheduleAutoUnload();
+    void AutoUnloadTask();
+    int32_t PrepareSvcDConnection(const DExtConnectInfo& connectInfo, AAFwk::Want& want, bool& isDelay);
+        sptr<IDExtension> WaitAndGetDExtensionProxy(const std::string bundleName);
+    int32_t GetDeviceDisplayName(const DExtConnectInfo& connectInfo, std::string& displayName,
+        DExtConnectResultInfo& resultInfo);
+    int32_t FinalizeDExtensionConnection(AAFwk::Want& want, const DExtConnectInfo& connectInfo,
+        const sptr<IDExtension>& proxy, bool isDelay, DExtConnectResultInfo& resultInfo);
+    std::shared_ptr<IIntentPlugin> LoadIntentPlugin();
 
 #ifdef DMSFWK_INTERACTIVE_ADAPTER
     int32_t GetDmsInteractiveAdapterProxy();
@@ -356,7 +380,7 @@ private:
     std::mutex connectLock_;
     std::mutex svcDConnectLock_;
     sptr<IRemoteObject::DeathRecipient> connectDeathRecipient_;
-    sptr<SvcDistributedConnection> svcDConn_;
+    std::unordered_map<std::string, sptr<SvcDistributedConnection>> svcDConnMap_;
 #ifdef SUPPORT_DISTRIBUTED_FORM_SHARE
     sptr<IRemoteObject::DeathRecipient> formMgrDeathRecipient_;
     sptr<AppExecFwk::IFormMgr> formMgrProxy_;
@@ -366,6 +390,8 @@ private:
     std::map<sptr<IRemoteObject>, ConnectInfo> calleeMap_;
     sptr<IRemoteObject::DeathRecipient> callerDeathRecipient_;
     std::shared_ptr<DmsCallbackTask> dmsCallbackTask_;
+    std::shared_ptr<IIntentPlugin> intentPlugin_;
+    std::mutex intentLoadMutex_;
     std::shared_ptr<AppExecFwk::EventHandler> componentChangeHandler_;
     std::mutex callerLock_;
     std::map<sptr<IRemoteObject>, std::list<ConnectAbilitySession>> callerMap_;
@@ -377,6 +403,10 @@ private:
     std::mutex tokenMutex_;
     std::mutex registerMutex_;
     std::atomic<int32_t> token_ {0};
+    std::atomic<bool> dExtensionConnected_ {false};
+    std::mutex unloadMutex_;
+    std::condition_variable unloadCondition_;
+    std::atomic<bool> isUnloadScheduled_ {false};
     std::map<std::string, sptr<AppStateObserver>> bundleNameMap_;
     sptr<DistributedMissionFocusedListener> missionFocusedListener_ = nullptr;
 

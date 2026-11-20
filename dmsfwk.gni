@@ -23,6 +23,8 @@ declare_args() {
   dmsfwk_report_memmgr_plugins = false
   dmsfwk_softbus_adapter_common = true
   dmsfwk_service_disable = false
+  # Tailor the distributed service-side, compile only the client
+  dmsfwk_disable_distributedsched_service = false
   dmsfwk_ces_listener = false
   dmsfwk_mmi_listener = false
   dmsfwk_check_bt = false
@@ -38,8 +40,11 @@ declare_args() {
   dmsfwk_softbus_file_ability = false
   dmsfwk_check_screenlock = false
   dmsfwk_feature_dams_enable = true
+  dmsfwk_continuation_recommend_installation = false
+  dmsfwk_enable_enterprise_device_management = false
   dmsfwk_check_screenlock = false
   dmsfwk_vpe_enable = false
+  dmsfwk_enable_multi_distributed_accounts = false
   if (defined(global_parts_info)) {
     if (defined(global_parts_info.multimedia_image_framework)) {
       dmsfwk_mission_manager = true
@@ -80,5 +85,11 @@ declare_args() {
     os_account_part = true
   } else {
     os_account_part = false
+  }
+  if (!defined(global_parts_info) ||
+      defined(global_parts_info.customization_enterprise_device_management)) {
+    dmsfwk_check_edm = true
+  } else {
+    dmsfwk_check_edm = false
   }
 }

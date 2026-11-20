@@ -95,29 +95,205 @@
       ],
       "third_party": []
     },
-    "build": {
-      "group_type": {
-        "base_group": [],
-        "fwk_group": [
-          "//foundation/ability/dmsfwk/interfaces/innerkits/common:common_sdk",
-          "//foundation/ability/dmsfwk/interfaces/innerkits/continuation_manager:continuation_manager",
-          "//foundation/ability/dmsfwk/interfaces/innerkits/distributed_event:distributed_sdk",
-          "//foundation/ability/dmsfwk/interfaces/taihe/etsContinueManager:continueManager_so",
-          "//foundation/ability/dmsfwk/interfaces/kits/napi:napi_packages",
-          "//foundation/ability/dmsfwk/interfaces/taihe:dmsfwk_taihe"
+    "dirs": {},
+    "scripts": {},
+    "component": {
+      "name": "dmsfwk",
+      "subsystem": "ability",
+      "syscap": [
+        "SystemCapability.DistributedSched.AppCollaboration",
+        "SystemCapability.Ability.DistributedAbilityManager"
+      ],
+      "adapted_system_type": [ "standard" ],
+      "features" : [
+        "dmsfwk_feature_coverage",
+        "dmsfwk_standard_form_share",
+        "dmsfwk_mission_manager",
+        "dmsfwk_report_memmgr",
+        "dmsfwk_report_memmgr_plugins",
+        "dmsfwk_softbus_adapter_common",
+        "dmsfwk_service_disable",
+        "dmsfwk_disable_distributedsched_service",
+        "dmsfwk_check_bt",
+        "dmsfwk_check_wifi",
+        "dmsfwk_recv_broadcast",
+        "dmsfwk_use_screenlock_icon_holdon",
+        "dmsfwk_sync_data_on_package_event",
+        "dmsfwk_all_connect",
+        "dmsfwk_feature_dams_enable",
+        "dmsfwk_continuation_recommend_installation",
+        "dmsfwk_enable_enterprise_device_management",
+        "dmsfwk_enable_multi_distributed_accounts"
+      ],
+      "hisysevent_config": [
+        "//foundation/ability/dmsfwk/hisysevent.yaml"
+      ],
+      "rom": "",
+      "ram": "",
+      "deps": {
+        "components": [
+          "ability_base",
+          "ability_runtime",
+          "access_token",
+          "av_codec",
+          "background_task_mgr",
+          "bluetooth",
+          "bundle_framework",
+          "cJSON",
+          "c_utils",
+          "common_event_service",
+          "config_policy",
+          "device_auth",
+          "device_info_manager",
+          "device_security_level",
+          "device_manager",
+          "distributed_bundle_framework",
+          "dmsfwk",
+          "dsoftbus",
+          "data_share",
+          "ets_frontend",
+          "eventhandler",
+          "enterprise_device_management",
+          "ffrt",
+          "form_fwk",
+          "graphic_2d",
+          "graphic_surface",
+          "hisysevent",
+          "hitrace",
+          "hilog",
+          "image_framework",
+          "init",
+          "input",
+          "ipc",
+          "json",
+          "kv_store",
+          "libuv",
+          "memmgr",
+          "media_foundation",
+          "napi",
+          "node",
+          "openssl",
+          "os_account",
+          "resource_management",
+          "resource_schedule_service",
+          "runtime_core",
+          "safwk",
+          "samgr",
+          "screenlock_mgr",
+          "video_processing_engine",
+          "window_manager",
+          "wifi",
+          "storage_service",
+          "distributed_notification_service",
+          "i18n",
+          "hiappevent",
+          "taihe_ffi_gen"
         ],
-        "service_group": [
-          "//foundation/ability/dmsfwk/common:distributed_sched_utils",
-          "//foundation/ability/dmsfwk/etc/init:etc",
-          "//foundation/ability/dmsfwk/etc/profile:distributedsched_trust",
-          "//foundation/ability/dmsfwk/sa_profile:dms_sa_profile",
-          "//foundation/ability/dmsfwk/services/dtbabilitymgr:distributed_ability_manager_svr",
-          "//foundation/ability/dmsfwk/services/dtbschedmgr:distributedschedsvr",
-          "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/ability_connection_manager:distributed_ability_connection_manager",
-          "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/av_trans_stream_provider:dtbcollab_av_stream_trans_provider",
-          "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/channel_manager:dtbcollab_channel_manager",
-          "//foundation/ability/dmsfwk/frameworks:target_distributed_extension",
-          "//foundation/ability/dmsfwk/frameworks/native/distributed_extension/ets:distributed_extension_ability_etc"
+        "third_party": []
+      },
+      "build": {
+        "group_type": {
+          "base_group": [],
+          "fwk_group": [
+            "//foundation/ability/dmsfwk/interfaces/innerkits/common:common_sdk",
+            "//foundation/ability/dmsfwk/interfaces/innerkits/continuation_manager:continuation_manager",
+            "//foundation/ability/dmsfwk/interfaces/innerkits/distributed_event:distributed_sdk",
+            "//foundation/ability/dmsfwk/interfaces/taihe/etsContinueManager:continueManager_target",
+            "//foundation/ability/dmsfwk/interfaces/kits/napi:napi_packages",
+            "//foundation/ability/dmsfwk/interfaces/taihe:dmsfwk_taihe"
+          ],
+          "service_group": [
+            "//foundation/ability/dmsfwk/common:distributed_sched_utils",
+            "//foundation/ability/dmsfwk/etc/init:etc",
+            "//foundation/ability/dmsfwk/etc/profile:distributedsched_trust",
+            "//foundation/ability/dmsfwk/sa_profile:dms_sa_profile",
+            "//foundation/ability/dmsfwk/services/dtbabilitymgr:distributed_ability_manager_svr",
+            "//foundation/ability/dmsfwk/services/dtbschedmgr:distributedschedsvr",
+            "//foundation/ability/dmsfwk/services/dtbschedmgr:distributed_intent",
+            "//foundation/ability/dmsfwk/services/dtbschedmgr:dms_mission_extension",
+            "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/ability_connection_manager:distributed_ability_connection_manager",
+            "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/av_trans_stream_provider:dtbcollab_av_stream_trans_provider",
+            "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/channel_manager:dtbcollab_channel_manager",
+            "//foundation/ability/dmsfwk/frameworks:target_distributed_extension",
+            "//foundation/ability/dmsfwk/frameworks/native/distributed_extension/ets:distributed_extension_ability_etc"
+          ]
+        },
+        "inner_kits": [
+          {
+            "header": {
+              "header_base": "//foundation/ability/dmsfwk/interfaces/taihe/etsContinueManager/include",
+              "header_files": [
+                "ani_continue_manager_stub.h",
+                "ani_continue_manager.h"
+              ]
+            },
+            "name": "//foundation/ability/dmsfwk/interfaces/taihe/etsContinueManager:continueManager_target"
+          },
+          {
+            "header": {
+              "header_base": "//foundation/ability/dmsfwk/interfaces/innerkits/continuation_manager/include",
+              "header_files": [
+                "continuation_extra_params.h",
+                "continuation_mode.h",
+                "continuation_result.h",
+                "device_selection_notifier_stub.h",
+                "idevice_selection_notifier.h"
+              ]
+            },
+            "name": "//foundation/ability/dmsfwk/interfaces/innerkits/continuation_manager:continuation_manager"
+          },
+          {
+            "header": {
+              "header_base": "//foundation/ability/dmsfwk/interfaces/innerkits/common/include",
+              "header_files": [
+                "distributed_ability_manager_client.h",
+                "dms_constant.h"
+              ]
+            },
+            "name": "//foundation/ability/dmsfwk/interfaces/innerkits/common:common_sdk"
+          },
+          {
+            "header": {
+              "header_base": "//foundation/ability/dmsfwk/services/dtbcollabmgr/include/ability_connection_manager",
+              "header_files": []
+            },
+            "name": "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/ability_connection_manager:distributed_ability_connection_manager"
+          },
+          {
+            "header": {
+              "header_base": "//foundation/ability/dmsfwk/services/dtbcollabmgr/include/channel_manager",
+              "header_files": [
+                "av_trans_data_buffer.h"
+              ]
+            },
+            "name": "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/channel_manager:dtbcollab_channel_manager"
+          },
+          {
+            "header": {
+              "header_base": "//foundation/ability/dmsfwk/interfaces/innerkits",
+              "header_files": [
+                "./common/include/distributed_sched_types.h",
+                "./distributed_event/include/distributed_event_listener.h",
+                "./distributed_event/include/distributed_parcel_helper.h",
+                "./distributed_event/include/dms_client.h",
+                "./distributed_event/include/dms_handler.h",
+                "./distributed_event/include/dms_listener_stub.h",
+                "./distributed_event/include/dms_sa_client.h"
+              ]
+            },
+            "name": "//foundation/ability/dmsfwk/interfaces/innerkits/distributed_event:distributed_sdk"
+          }
+        ],
+        "test": [
+          "//foundation/ability/dmsfwk/interfaces/innerkits/tests:dms_sdk_demo",
+          "//foundation/ability/dmsfwk/services/dtbschedmgr:unittest",
+          "//foundation/ability/dmsfwk/services/dtbabilitymgr:unittest",
+          "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/ability_connection_manager:unittest",
+          "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/channel_manager:unittest",
+          "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/av_trans_stream_provider:unittest",
+          "//foundation/ability/dmsfwk/services/dtbschedmgr/test/dExtensionDemo:dExtensionDemo",
+          "//foundation/ability/dmsfwk/test:fuzztest",
+          "//foundation/ability/dmsfwk/frameworks:target_distributed_tests"
         ]
       },
       "inner_kits": [

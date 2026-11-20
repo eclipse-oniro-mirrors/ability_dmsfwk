@@ -712,14 +712,14 @@ HWTEST_F(ChannelManagerTest, SendBytes_Success, TestSize.Level1)
     // Step 5: Prepare data to send
     std::shared_ptr<AVTransDataBuffer> dataBuffer = std::make_shared<AVTransDataBuffer>(NUM_1234);
     EXPECT_CALL(mockSoftbus, GetSessionOption(NUM_1234, testing::_, testing::_, sizeof(uint32_t)))
-        .WillOnce(testing::Invoke([&](int sessionId, SessionOption option,
+        .WillRepeatedly(testing::Invoke([&](int sessionId, SessionOption option,
             void* optionValue, uint32_t valueSize) {
             *reinterpret_cast<uint32_t*>(optionValue) = 4 * 1024 * 1024;
             return ERR_OK;
         }));
   
     EXPECT_CALL(mockSoftbus, SendBytes(NUM_1234, testing::_, dataBuffer->Size() + SessionDataHeader::HEADER_LEN))
-        .WillOnce(testing::Return(ERR_OK));
+        .WillRepeatedly(testing::Return(ERR_OK));
 
     // Step 6: Send the data
     result = ChannelManager::GetInstance().SendBytes(channelId, dataBuffer);
@@ -1375,7 +1375,7 @@ HWTEST_F(ChannelManagerTest, OnBytesReceived_Success, TestSize.Level1)
         .WillRepeatedly(testing::Return(NUM_1234));  // 模拟返回一个有效的 socketId
     EXPECT_CALL(mockSoftbus, Listen(testing::_, testing::_, testing::_, testing::_))
         .WillOnce(testing::Return(ERR_OK));  // 模拟监听成功
-  
+
     // 初始化 ChannelManager，验证初始化结果为 ERR_OK
     int32_t initResult = ChannelManager::GetInstance().Init(ownerName);
     EXPECT_EQ(initResult, ERR_OK); // 确保初始化成功
@@ -1387,7 +1387,12 @@ HWTEST_F(ChannelManagerTest, OnBytesReceived_Success, TestSize.Level1)
     int32_t channelId = ChannelManager::GetInstance().CreateClientChannel(channelName, dataType, peerInfo);
     EXPECT_EQ(channelId, BYTES_START_ID);
 
+    // Step 3: Get the actual socketId created by CreateClientChannel
+    // Note: CreateClientChannel internally calls CreateClientSocket which returns NUM_1234 (mocked)
+    // We need to manually bind the socket to the channel for this test
     int32_t socketId = NUM_1234;
+    int32_t bindResult = ChannelManager::GetInstance().RegisterSocket(socketId, channelId);
+    EXPECT_EQ(bindResult, ERR_OK);
 
     // Step 3: Prepare test data for OnBytesReceived
     auto buffer = std::make_unique<AVTransDataBuffer>(NUM_1024);
@@ -1427,7 +1432,9 @@ HWTEST_F(ChannelManagerTest, OnBytesReceived_Success, TestSize.Level1)
     EXPECT_EQ(result, ERR_OK);  // 确保注册监听器成功
 
     // Step 5: Call OnBytesReceived and expect the callback
-    ChannelManager::GetInstance().OnBytesReceived(socketId, header, dataLen);
+    // Note: dataLen should be the complete buffer size including header
+    uint32_t totalDataLen = SessionDataHeader::HEADER_LEN + dataLen;
+    ChannelManager::GetInstance().OnBytesReceived(socketId, header, totalDataLen);
 }
 
 /**
@@ -1659,6 +1666,70 @@ HWTEST_F(ChannelManagerTest, OnFileEventReceived_001, TestSize.Level1)
 
     event.type = FileEventType::FILE_EVENT_SEND_PROCESS;
     EXPECT_NO_FATAL_FAILURE(ChannelManager::GetInstance().OnFileEventReceived(socketId, &event));
+}
+
+/**
+ * @tc.name: SendMessageSync_InvalidChannelId
+ * @tc.desc: Test for SendMessage when channelId is invalid.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ChannelManagerTest, SendMessageSync_InvalidChannelId, TestSize.Level1)
+{
+    int32_t invalidChannelId = -1; // Simulating an invalid channelId
+
+    // Step 3: Prepare data for message
+    std::shared_ptr<AVTransDataBuffer> dataBuffer = std::make_shared<AVTransDataBuffer>(NUM_1024); // Set buffer size
+
+    // Step 4: Call SendMessage with invalid channelId
+    int32_t result = ChannelManager::GetInstance().SendMessageSync(invalidChannelId, dataBuffer);
+    EXPECT_EQ(result, INVALID_CHANNEL_ID); // Verify that invalid channelId returns INVALID_CHANNEL_ID
+}
+
+/**
+ * @tc.name: SendMessageSync_NullData
+ * @tc.desc: Test for SendMessage when data is nullptr.
+ * @tc.type: FUNC
+ */
+HWTEST_F(ChannelManagerTest, SendMessageSync_NullData, TestSize.Level1)
+{
+    int32_t result = ChannelManager::GetInstance().SendMessageSync(MESSAGE_START_ID, nullptr);
+    EXPECT_EQ(result, INVALID_CHANNEL_ID); // Verify that passing nullptr data returns INVALID_CHANNEL_ID
+}
+
+/**
+ * @tc.name: SendMessageSync_NotConnect
+ * @tc.desc: Test for SendMessage when NotConnect
+ * @tc.type: FUNC
+ */
+HWTEST_F(ChannelManagerTest, SendMessageSync_NotConnect, TestSize.Level1)
+{
+    // Step 1: Initialize the ChannelManager
+    EXPECT_CALL(mockSoftbus, Socket(testing::_))
+        .WillRepeatedly(testing::Return(NUM_1234)); // Mock Socket to return a valid socket ID
+    EXPECT_CALL(mockSoftbus, Listen(testing::_, testing::_, testing::_, testing::_))
+        .WillOnce(testing::Return(ERR_OK)); // Mock Listen to return success
+
+    int32_t initResult = ChannelManager::GetInstance().Init(ownerName);
+    EXPECT_EQ(initResult, ERR_OK); // Ensure Init was successful
+
+    // Step 2: Create Client Channel
+    std::string channelName = "TestMessageChannel";
+    ChannelDataType dataType = ChannelDataType::MESSAGE;  // Using message type for the data
+    ChannelPeerInfo peerInfo = { "peerName", "networkId" };
+
+    int32_t channelId = ChannelManager::GetInstance().CreateClientChannel(channelName, dataType, peerInfo);
+    EXPECT_EQ(channelId, MESSAGE_START_ID); // Verify the channel ID is correctly returned
+
+    // Step 3: Mock Bind to succeed
+    EXPECT_CALL(mockSoftbus, Bind(testing::_, testing::_, testing::_, testing::_))
+        .WillOnce(testing::Return(-1)); // Mock Bind to succeed
+
+    // Step 4: Call ConnectChannel to establish the connection
+    int32_t result = ChannelManager::GetInstance().ConnectChannel(channelId);
+    EXPECT_EQ(result, CONNECT_CHANNEL_FAILED); // Verify the connection is established
+
+    // Step 6: Call SendMessage
+    result = ChannelManager::GetInstance().SendMessageSync(channelId, nullptr);
 }
 } // namespace DistributedCollab
 } // namespace OHOS

@@ -38,8 +38,12 @@ const int32_t EL1 = 1;
 const int32_t MAX_TIMES = 600;              // 1min
 const int32_t SLEEP_INTERVAL = 100 * 1000;  // 100ms
 const int32_t FLAGS = AppExecFwk::BundleFlag::GET_BUNDLE_WITH_ABILITIES |
-                      AppExecFwk::ApplicationFlag::GET_APPLICATION_INFO_WITH_DISABLE |
-                      AppExecFwk::AbilityInfoFlag::GET_ABILITY_INFO_WITH_DISABLE;
+    AppExecFwk::ApplicationFlag::GET_APPLICATION_INFO_WITH_DISABLE |
+    AppExecFwk::AbilityInfoFlag::GET_ABILITY_INFO_WITH_DISABLE;
+const int32_t CONTINUATIONFLAGS =
+    static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_HAP_MODULE) |
+    static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_ABILITY) |
+    static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_DISABLE);
 }  // namespace
 
 std::shared_ptr<DmsBmStorage> DmsBmStorage::instance_ = nullptr;
@@ -117,7 +121,7 @@ bool DmsBmStorage::SaveStorageDistributeInfo(const std::string &bundleName, bool
             result = bundleMgr->GetAppProvisionInfo(bundleName, account.GetLocalId(), appProvisionInfo);
             if (result == ERR_OK && !appProvisionInfo.developerId.empty()) {
                 BundleManagerInternal::GetSrcAppIdentifierVec(appProvisionInfo.appServiceCapabilities,
-                    srcAppIdentifierVec);
+                    srcAppIdentifierVec, bundleName);
                 break;
             }
         }
@@ -792,7 +796,20 @@ DmsBundleInfo DmsBmStorage::ConvertToDistributedBundleInfo(const AppExecFwk::Bun
     distributedBundleInfo.updateTime = bundleInfo.updateTime;
     distributedBundleInfo.developerId = appProvisionInfo.developerId;
     uint8_t pos = 0;
-    for (const auto &abilityInfo : bundleInfo.abilityInfos) {
+    for (const auto &hapModuleInfo : bundleInfo.hapModuleInfos) {
+        GetDmsAbilityInfos(distributedBundleInfo, hapModuleInfo, pos);
+    }
+    distributedBundleInfo.appIdentifier = appProvisionInfo.appIdentifier;
+    for (const auto &appIdentifierItem : srcAppIdentifierVec) {
+        distributedBundleInfo.appIdentifierVec.push_back(appIdentifierItem);
+    }
+    return distributedBundleInfo;
+}
+
+void DmsBmStorage::GetDmsAbilityInfos(DmsBundleInfo& distributedBundleInfo,
+    const AppExecFwk::HapModuleInfo& hapModuleInfo, uint8_t& pos)
+{
+    for (const auto &abilityInfo : hapModuleInfo.abilityInfos) {
         DmsAbilityInfo dmsAbilityInfo;
         dmsAbilityInfo.abilityName = abilityInfo.name;
         for (const auto &continueType : abilityInfo.continueType) {
@@ -805,11 +822,6 @@ DmsBundleInfo DmsBmStorage::ConvertToDistributedBundleInfo(const AppExecFwk::Bun
         }
         distributedBundleInfo.dmsAbilityInfos.push_back(dmsAbilityInfo);
     }
-    distributedBundleInfo.appIdentifier = appProvisionInfo.appIdentifier;
-    for (const auto &appIdentifierItem : srcAppIdentifierVec) {
-        distributedBundleInfo.appIdentifierVec.push_back(appIdentifierItem);
-    }
-    return distributedBundleInfo;
 }
 
 OHOS::sptr<OHOS::AppExecFwk::IBundleMgr> DmsBmStorage::GetBundleMgr()
@@ -875,19 +887,21 @@ void DmsBmStorage::UpdateDistributedData()
     std::string localUdid;
     DtbschedmgrDeviceInfoStorage::GetInstance().GetLocalUdid(localUdid);
     std::vector<DmsBundleInfo> dmsBundleInfos;
-    std::vector<std::string> srcAppIdentifierVec;
     for (const auto &bundleInfo : bundleInfos) {
+        std::vector<std::string> srcAppIdentifierVec;
         FindProvishionInfo(bundleMgr, appProvisionInfo, accounts, result, bundleInfo.name);
         bool judgeAppIdExist =
             BundleManagerInternal::GetSrcAppIdentifierVec(appProvisionInfo.appServiceCapabilities,
-            srcAppIdentifierVec);
+            srcAppIdentifierVec, bundleInfo.name);
         if (oldDistributedBundleInfos.find(bundleInfo.name) != oldDistributedBundleInfos.end()) {
             std::string keyOfKVStore = oldDistributedBundleInfos[bundleInfo.name].keyOfKVStore;
             int64_t updateTime = oldDistributedBundleInfos[bundleInfo.name].updateTime;
             std::string oldUdid = keyOfKVStore.substr(0, localUdid.length());
             if (updateTime != bundleInfo.updateTime || (!localUdid.empty() && oldUdid != localUdid) ||
                 oldDistributedBundleInfos[bundleInfo.name].developerId.empty() || judgeAppIdExist == true ||
-                oldDistributedBundleInfos[bundleInfo.name].appIdentifier.empty()) {
+                oldDistributedBundleInfos[bundleInfo.name].appIdentifier.empty() ||
+                (!oldDistributedBundleInfos[bundleInfo.name].appIdentifierVec.empty() &&
+                srcAppIdentifierVec.empty())) {
                 DmsBundleInfo dmsBundleInfo =
                     ConvertToDistributedBundleInfo(bundleInfo, appProvisionInfo, srcAppIdentifierVec, true);
                 dmsBundleInfos.push_back(dmsBundleInfo);
@@ -916,7 +930,8 @@ bool DmsBmStorage::UpdateDistributedDataInternal(OHOS::sptr<OHOS::AppExecFwk::IB
         HILOGE("Get bundleMgr shared_ptr nullptr");
         return false;
     }
-    if (!bundleMgr->GetBundleInfosForContinuation(FLAGS, bundleInfos, AppExecFwk::Constants::ALL_USERID)) {
+    if (!bundleMgr->GetBundleInfosForContinuation(CONTINUATIONFLAGS,
+        bundleInfos, AppExecFwk::Constants::ALL_USERID)) {
         HILOGE("get bundleInfos failed");
         return false;
     }
@@ -1254,6 +1269,36 @@ bool DmsBmStorage::GetContinueEventInfo(const std::string &networkId, const std:
     }
     HILOGE("Can't find ContinueInfo!");
     return false;
+}
+
+bool DmsBmStorage::GetDistributedBundleInfo(const std::string &bundleName, DmsBundleInfo &distributeBundleInfo)
+{
+    HILOGD("bundleName: %{public}s", bundleName.c_str());
+    if (!CheckKvStore()) {
+        HILOGE("kvStore is nullptr");
+        return false;
+    }
+    std::string udid;
+    DtbschedmgrDeviceInfoStorage::GetInstance().GetLocalUdid(udid);
+    if (udid == "") {
+        HILOGE("GetLocalUdid failed");
+        return false;
+    }
+    std::string keyOfBundle = udid + AppExecFwk::Constants::FILE_UNDERLINE + bundleName;
+    Key key(keyOfBundle);
+    Value value;
+    Status kvStatus = kvStorePtr_->Get(key, value);
+    if (kvStatus != Status::SUCCESS) {
+        HILOGE("BundleNameId not found, Get result: %{public}d", kvStatus);
+        return false;
+    }
+    
+    if (!distributeBundleInfo.FromJsonString(value.ToString())) {
+        HILOGE("BundleName not found");
+        return false;
+    }
+    HILOGD("End");
+    return true;
 }
 }  // namespace DistributedSchedule
 }  // namespace OHOS

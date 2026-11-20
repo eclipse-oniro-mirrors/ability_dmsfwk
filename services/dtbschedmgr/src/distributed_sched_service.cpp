@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -25,6 +25,7 @@
 #include "accesstoken_kit.h"
 #include "bool_wrapper.h"
 #include "datetime_ex.h"
+#include "util/dms_user_and_account_util.h"
 #include "element_name.h"
 #include "file_ex.h"
 #include "ipc_skeleton.h"
@@ -40,6 +41,7 @@
 #ifdef EFFICIENCY_MANAGER_ENABLE
 #include "res_type.h"
 #include "res_sched_client.h"
+#include "nlohmann/json.hpp"
 #endif
 
 #include "ability_connection_wrapper_stub.h"
@@ -68,6 +70,7 @@
 #include "switch_status_dependency.h"
 #ifdef SUPPORT_COMMON_EVENT_SERVICE
 #include "common_event_listener.h"
+#include "util/distributed_sched_memory_utils.h"
 #endif
 #ifdef SUPPORT_DISTRIBUTED_FORM_SHARE
 #include "form_mgr_death_recipient.h"
@@ -75,20 +78,26 @@
 #ifdef SUPPORT_DISTRIBUTED_MISSION_MANAGER
 #include "mission/distributed_bm_storage.h"
 #include "mission/distributed_mission_info.h"
+#include "mission/distributed_sched_mission_manager.h"
 #include "mission/dms_continue_condition_manager.h"
 #include "mission/notification/dms_continue_send_manager.h"
 #include "mission/notification/dms_continue_recommend_manager.h"
 #include "mission/notification/dms_continue_recv_manager.h"
-#include "mission/distributed_sched_mission_manager.h"
+#include "mission/mission_loader.h"
 #include "mission/dsched_sync_e2e.h"
 #include "mission/wifi_state_listener.h"
 #include "mission/bluetooth_state_listener.h"
 #endif
+#include "distributed_intent_error_code.h"
+#include "distributed_intent_plugin.h"
+#include "distributedIntent/distributed_intent_provider_impl.h"
+#include "dsched_transport_softbus_adapter.h"
 #include "caller_info.h"
 #include "os_account_manager.h"
 #include "ohos_account_kits.h"
 #include "distributed_sched_permission.h"
 
+#include "distributedsched_ipc_interface_code.h"
 namespace OHOS {
 namespace DistributedSchedule {
 using namespace AAFwk;
@@ -133,6 +142,7 @@ const std::string COLLABRATION_TYPE = "CollabrationType";
 const std::string SOURCE_DELEGATEE = "SourceDelegatee";
 const std::string CONNECT_RPOXY = "VALUE_ABILITY_COLLAB_TYPE_CONNECT_PROXY";
 const std::string DISABLE_CONTINUATION_SERVICE = "const.continuation.disable_application_continuation";
+const std::string DISABLE_INTENT_SERVICE = "const.intent.disable_distributed_intent";
 constexpr int32_t DEFAULT_DMS_MISSION_ID = -1;
 constexpr int32_t DEFAULT_DMS_CONNECT_TOKEN = -1;
 constexpr int32_t BIND_CONNECT_RETRY_TIMES = 3;
@@ -163,13 +173,17 @@ constexpr int32_t DSOFTBUS_UID = 1024;
 constexpr int32_t WEARLINK_UID = 7259;
 constexpr int32_t SA_READY_TO_UNLOAD = 0;
 constexpr int32_t SA_REFUSE_TO_UNLOAD = -1;
+constexpr int64_t DMS_AUTO_UNLOAD_DELAY_S = 40; // 40s
 DataShareManager &dataShareManager = DataShareManager::GetInstance();
 
 const std::string DEFAULT_HAP_CODE_PATH = "1";
 const std::string LINUX_HAP_CODE_PATH = "2";
-const int32_t CONNECT_WAIT_TIME_S = 2; /* 2 second */
+const int32_t CONNECT_WAIT_TIME_S = 11; /* 11 second */
+constexpr int32_t MEMRE_CLEAN_DELAY = 100000; /* 100s */
 std::mutex getDistibutedProxyLock_;
 std::condition_variable getDistibutedProxyCondition_;
+constexpr int32_t MAX_RETRY_COUNT = 3;
+constexpr int32_t RETRY_REGISTER_INTERVAL = 500; // 500ms
 }
 
 IMPLEMENT_SINGLE_INSTANCE(DistributedSchedService);
@@ -177,6 +191,25 @@ const bool REGISTER_RESULT = SystemAbility::MakeAndRegisterAbility(&DistributedS
 
 DistributedSchedService::DistributedSchedService() : SystemAbility(DISTRIBUTED_SCHED_SA_ID, true)
 {
+}
+
+int32_t DistributedSchedService::OnRemoteRequest(uint32_t code,
+    MessageParcel& data, MessageParcel& reply, MessageOption& option)
+{
+    if (code >= static_cast<uint32_t>(IDSchedInterfaceCode::START_REMOTE_INTENT) &&
+        code <= static_cast<uint32_t>(IDSchedInterfaceCode::SEND_INTENT_RESULT)) {
+        if (system::GetBoolParameter(DISABLE_INTENT_SERVICE, false)) {
+            HILOGE("distributed intent service is disabled");
+            return ERR_DI_CAPABILITY_NOT_SUPPORT;
+        }
+        auto plugin = LoadIntentPlugin();
+        if (plugin == nullptr) {
+            HILOGE("LoadIntentPlugin failed");
+            return ERR_NULL_OBJECT;
+        }
+        return plugin->OnRemoteRequest(code, data, reply, option);
+    }
+    return DistributedSchedStub::OnRemoteRequest(code, data, reply, option);
 }
 
 static sptr<AppExecFwk::IBundleMgr> GetBundleManager()
@@ -217,37 +250,38 @@ static int32_t GetBundleResourceInfo(std::string &bundleName, AppExecFwk::Bundle
 
 std::string GetDExtensionName(std::string bundleName, int32_t userId)
 {
-    std::vector<AppExecFwk::BundleInfo> installedBundles;
+    AppExecFwk::BundleInfo bundleInfo;
     auto bms = GetBundleManager();
     if (bms == nullptr) {
         HILOGE("Failed to get bundle manager");
         return "";
     }
 
-    if (!bms->GetBundleInfos(AppExecFwk::GET_BUNDLE_WITH_EXTENSION_INFO, installedBundles, userId)) {
+    if (!bms->GetBundleInfoV9(bundleName,
+        static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_HAP_MODULE) |
+        static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_EXTENSION_ABILITY) |
+        static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_APPLICATION), bundleInfo, userId)) {
         HILOGE("Failed to get bundle infos");
         return "";
     }
 
-    for (const auto &installedBundle : installedBundles) {
-        if (installedBundle.applicationInfo.codePath == DEFAULT_HAP_CODE_PATH ||
-            installedBundle.applicationInfo.codePath == LINUX_HAP_CODE_PATH) {
-            HILOGI("Unsupported applications, name : %{public}s", installedBundle.name.data());
+    if (bundleInfo.applicationInfo.codePath == DEFAULT_HAP_CODE_PATH ||
+        bundleInfo.applicationInfo.codePath == LINUX_HAP_CODE_PATH) {
+        HILOGI("Unsupported applications, name : %{public}s", bundleInfo.name.data());
+        return "";
+    }
+
+    for (const auto &ext : bundleInfo.extensionInfos) {
+        if (ext.bundleName != bundleName) {
             continue;
         }
 
-        for (const auto &ext : installedBundle.extensionInfos) {
-            if (ext.bundleName != bundleName) {
-                continue;
-            }
-
-            if (ext.type != AppExecFwk::ExtensionAbilityType::DISTRIBUTED) {
-                continue;
-            }
-
-            HILOGI("bundleName: %{public}s, find extName: %{public}s", bundleName.c_str(), ext.name.c_str());
-            return ext.name;
+        if (ext.type != AppExecFwk::ExtensionAbilityType::DISTRIBUTED) {
+            continue;
         }
+
+        HILOGI("bundleName: %{public}s, find extName: %{public}s", bundleName.c_str(), ext.name.c_str());
+        return ext.name;
     }
 
     HILOGI("bundleName: %{public}s , find extName failed", bundleName.c_str());
@@ -256,37 +290,38 @@ std::string GetDExtensionName(std::string bundleName, int32_t userId)
 
 std::string GetDExtensionProcess(std::string bundleName, int32_t userId)
 {
-    std::vector<AppExecFwk::BundleInfo> installedBundles;
+    AppExecFwk::BundleInfo bundleInfo;
     auto bms = GetBundleManager();
     if (bms == nullptr) {
         HILOGE("Failed to get bundle manager");
         return "";
     }
 
-    if (!bms->GetBundleInfos(AppExecFwk::GET_BUNDLE_WITH_EXTENSION_INFO, installedBundles, userId)) {
+    if (!bms->GetBundleInfoV9(bundleName,
+        static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_HAP_MODULE) |
+        static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_EXTENSION_ABILITY) |
+        static_cast<int32_t>(AppExecFwk::GetBundleInfoFlag::GET_BUNDLE_INFO_WITH_APPLICATION), bundleInfo, userId)) {
         HILOGE("Failed to get bundle infos");
         return "";
     }
 
-    for (const auto &installedBundle : installedBundles) {
-        if (installedBundle.applicationInfo.codePath == DEFAULT_HAP_CODE_PATH ||
-            installedBundle.applicationInfo.codePath == LINUX_HAP_CODE_PATH) {
-            HILOGI("Unsupported applications, name : %{public}s", installedBundle.name.data());
+    if (bundleInfo.applicationInfo.codePath == DEFAULT_HAP_CODE_PATH ||
+        bundleInfo.applicationInfo.codePath == LINUX_HAP_CODE_PATH) {
+        HILOGI("Unsupported applications, name : %{public}s", bundleInfo.name.data());
+        return "";
+    }
+
+    for (const auto &ext : bundleInfo.extensionInfos) {
+        if (ext.bundleName != bundleName) {
             continue;
         }
 
-        for (const auto &ext : installedBundle.extensionInfos) {
-            if (ext.bundleName != bundleName) {
-                continue;
-            }
-
-            if (ext.type != AppExecFwk::ExtensionAbilityType::DISTRIBUTED) {
-                continue;
-            }
-
-            HILOGI("bundleName: %{public}s, find process: %{public}s", bundleName.c_str(), ext.process.c_str());
-            return ext.process;
+        if (ext.type != AppExecFwk::ExtensionAbilityType::DISTRIBUTED) {
+            continue;
         }
+
+        HILOGI("bundleName: %{public}s, find process: %{public}s", bundleName.c_str(), ext.process.c_str());
+        return ext.process;
     }
 
     HILOGI("bundleName: %{public}s , find process failed", bundleName.c_str());
@@ -323,6 +358,65 @@ static int32_t CheckCallingPermission(DExtConnectResultInfo& resultInfo)
     return ERR_OK;
 }
 
+void DistributedSchedService::AutoUnloadTask()
+{
+    while (true) {
+        {
+            std::unique_lock<std::mutex> lock(unloadMutex_);
+            if (unloadCondition_.wait_for(lock, std::chrono::seconds(DMS_AUTO_UNLOAD_DELAY_S))
+                == std::cv_status::no_timeout) {
+                HILOGI("Timer reset, restart waiting.");
+                continue;
+            }
+        }
+        std::vector<DistributedHardware::DmDeviceInfo> dmDeviceInfoList;
+        DeviceManager::GetInstance().GetTrustedDeviceList(PKG_NAME, "", dmDeviceInfoList);
+        if (!dmDeviceInfoList.empty()) {
+            HILOGI("Network device online");
+            isUnloadScheduled_.store(false);
+            return;
+        }
+        if (dExtensionConnected_.load()) {
+            HILOGI("DExtension business still in progress, restart waiting.");
+            dExtensionConnected_.store(false);
+            continue;
+        }
+        HILOGI("UnloadSystemAbility dms");
+        auto samgrProxy = SystemAbilityManagerClient::GetInstance().GetSystemAbilityManager();
+        if (samgrProxy == nullptr) {
+            HILOGE("get samgr failed");
+            isUnloadScheduled_.store(false);
+            return;
+        }
+        int32_t ret = samgrProxy->UnloadSystemAbility(DISTRIBUTED_SCHED_SA_ID);
+        isUnloadScheduled_.store(false);
+        if (ret != ERR_OK) {
+            HILOGE("remove system ability failed");
+            return;
+        }
+        HILOGI("UnloadSystemAbility dms ok");
+        return;
+    }
+}
+
+int32_t DistributedSchedService::ScheduleAutoUnload()
+{
+    HILOGI("called.");
+    if (isUnloadScheduled_.exchange(true)) {
+        if (dExtensionConnected_.load()) {
+            HILOGI("DExtension connected, keep current timer.");
+            return ERR_OK;
+        }
+        HILOGI("Auto unload already scheduled, reset timer.");
+        unloadCondition_.notify_one();
+        return ERR_OK;
+    }
+    std::thread task([this]() { AutoUnloadTask(); });
+    task.detach();
+    HILOGI("end.");
+    return ERR_OK;
+}
+
 static int32_t ValidateAndPrepareConnection(const DExtConnectInfo& connectInfo, DExtConnectResultInfo& resultInfo)
 {
     if (connectInfo.sinkInfo.IsEmpty()) {
@@ -356,41 +450,123 @@ static void TriggerProxyCallbacks(AAFwk::Want& want, const DExtConnectInfo& conn
     wantParam.SetParam(COLLABRATION_TYPE, String::Box(CONNECT_RPOXY));
     wantParam.SetParam(SOURCE_DELEGATEE, String::Box(connectInfo.delegatee));
     proxy->TriggerOnCollaborate(wantParam);
+    resultInfo.result = DExtConnectResult::SUCCESS;
+}
+
+int32_t DistributedSchedService::PrepareSvcDConnection(const DExtConnectInfo& connectInfo,
+    AAFwk::Want& want, bool& isDelay)
+{
+    std::string bundleName = connectInfo.sinkInfo.bundleName;
+    sptr<SvcDistributedConnection> conn;
+    {
+        std::lock_guard<std::mutex> autoLock(svcDConnectLock_);
+        auto it = svcDConnMap_.find(bundleName);
+        if (it == svcDConnMap_.end() || it->second == nullptr) {
+            conn = sptr<SvcDistributedConnection>(new SvcDistributedConnection(bundleName));
+            conn->RegisterEventListener();
+            svcDConnMap_[bundleName] = conn;
+        } else {
+            conn = it->second;
+        }
+    }
+    if (conn == nullptr) {
+        HILOGE("PrepareSvcDConnection: connection not found for bundleName: %{public}s", bundleName.c_str());
+        return INVALID_PARAMETERS_ERR;
+    }
+    auto callConnected = GetDistributedConnectDone(bundleName);
+    conn->SetCallback(callConnected);
+    bool isCleanCalled = false;
+    want.SetElementName(bundleName, connectInfo.sinkInfo.abilityName);
+    return conn->ConnectDExtAbility(want, connectInfo.sinkInfo.userId, isCleanCalled,
+        connectInfo.delegatee, isDelay);
+}
+
+sptr<IDExtension> DistributedSchedService::WaitAndGetDExtensionProxy(const std::string bundleName)
+{
+    // Already connected, return proxy directly without waiting
+    {
+        std::lock_guard<std::mutex> autoLock(svcDConnectLock_);
+        auto it = svcDConnMap_.find(bundleName);
+        if (it != svcDConnMap_.end() && it->second != nullptr && it->second->IsExtAbilityConnected()) {
+            HILOGI("Already connected, skip waiting.");
+            return it->second->GetDistributedExtProxy();
+        }
+    }
+    // Not connected yet, wait for OnAbilityConnectDone callback
+    std::unique_lock<std::mutex> lock(getDistibutedProxyLock_);
+    getDistibutedProxyCondition_.wait_for(lock, std::chrono::seconds(CONNECT_WAIT_TIME_S),
+        [this, bundleName]() {
+            std::lock_guard<std::mutex> autoLock(svcDConnectLock_);
+            auto it = svcDConnMap_.find(bundleName);
+            return it != svcDConnMap_.end() && it->second != nullptr && it->second->IsExtAbilityConnected();
+        });
+    HILOGI("WaitAndGetDExtensionProxy end.");
+    std::lock_guard<std::mutex> autoLock(svcDConnectLock_);
+    auto it = svcDConnMap_.find(bundleName);
+    if (it == svcDConnMap_.end() || it->second == nullptr) {
+        HILOGE("WaitAndGetDExtensionProxy: connection not found for bundleName: %{public}s", bundleName.c_str());
+        return nullptr;
+    }
+    return it->second->GetDistributedExtProxy();
+}
+
+int32_t DistributedSchedService::GetDeviceDisplayName(const DExtConnectInfo& connectInfo,
+    std::string& displayName, DExtConnectResultInfo& resultInfo)
+{
+    std::string networkId = connectInfo.sourceInfo.networkId;
+    std::string deviceName = connectInfo.sourceInfo.deviceName;
+    if (!deviceName.empty()) {
+        displayName = deviceName;
+        HILOGI("Using deviceName from parameter (sports watch)");
+        return ERR_OK;
+    }
+    if (!networkId.empty()) {
+        int32_t ret = DistributedHardware::DeviceManager::GetInstance().GetDeviceName(PKG_NAME, networkId, displayName);
+        if (ret != ERR_OK) {
+            HILOGE("Failed to get device name from networkId, ret = %{public}d", ret);
+            resultInfo.errCode = INVALID_PARAMETERS_ERR;
+            return INVALID_PARAMETERS_ERR;
+        }
+        HILOGI("Got deviceName from networkId (smart watch)");
+        return ERR_OK;
+    }
+    HILOGE("Both networkId and deviceName are empty");
+    resultInfo.errCode = INVALID_PARAMETERS_ERR;
+    return INVALID_PARAMETERS_ERR;
+}
+
+int32_t DistributedSchedService::FinalizeDExtensionConnection(AAFwk::Want& want,
+    const DExtConnectInfo& connectInfo, const sptr<IDExtension>& proxy,
+    bool isDelay, DExtConnectResultInfo& resultInfo)
+{
+    if (isDelay) {
+        HILOGI("Connect ability again.");
+        return ERR_OK;
+    }
+    TriggerProxyCallbacks(want, connectInfo, resultInfo, proxy);
+    return ERR_OK;
 }
 
 int32_t DistributedSchedService::ConnectDExtensionFromRemote(const DExtConnectInfo& connectInfo,
     DExtConnectResultInfo& resultInfo)
 {
+    dExtensionConnected_.store(true);
+    ScheduleAutoUnload();
     int32_t ret = ValidateAndPrepareConnection(connectInfo, resultInfo);
-    if (ret!= ERR_OK) {
+    if (ret != ERR_OK) {
         resultInfo.errCode = ret;
         return ret;
     }
-    int32_t userId = connectInfo.sinkInfo.userId;
-    std::string bundleName = connectInfo.sinkInfo.bundleName;
-    std::string abilityName = connectInfo.sinkInfo.abilityName;
-    {
-        std::lock_guard<std::mutex> autoLock(svcDConnectLock_);
-        if (svcDConn_ == nullptr) {
-            svcDConn_ = sptr<SvcDistributedConnection>(new SvcDistributedConnection(bundleName));
-            svcDConn_->RegisterEventListener();
-        }
-    }
-    auto callConnected = GetDistributedConnectDone(bundleName);
-    svcDConn_->SetCallback(callConnected);
-    bool isCleanCalled = false;
     AAFwk::Want want;
-    want.SetElementName(bundleName, abilityName);
     bool isDelay = false;
-    ret = svcDConn_->ConnectDExtAbility(want, userId, isCleanCalled, connectInfo.delegatee, isDelay);
+    ret = PrepareSvcDConnection(connectInfo, want, isDelay);
     if (ret != ERR_OK) {
         resultInfo.errCode = ret;
         return ret;
     }
     resultInfo.errCode = ret;
-    std::unique_lock<std::mutex> lock(getDistibutedProxyLock_);
-    getDistibutedProxyCondition_.wait_for(lock, std::chrono::seconds(CONNECT_WAIT_TIME_S));
-    auto proxy = svcDConn_->GetDistributedExtProxy();
+    std::string bundleName = connectInfo.sinkInfo.bundleName;
+    auto proxy = WaitAndGetDExtensionProxy(bundleName);
     if (proxy == nullptr) {
         HILOGE("Extension distribute proxy is empty");
         return INVALID_PARAMETERS_ERR;
@@ -400,16 +576,37 @@ int32_t DistributedSchedService::ConnectDExtensionFromRemote(const DExtConnectIn
     if (ret != ERR_OK) {
         return ret;
     }
-    svcDConn_->PublishDExtensionNotification(connectInfo.sourceInfo.deviceId, bundleName, userId,
-        connectInfo.sourceInfo.networkId, bundleResourceInfo);
-
-    if (isDelay) {
-        HILOGI("Connect ability again.");
+    std::string displayName;
+    ret = GetDeviceDisplayName(connectInfo, displayName, resultInfo);
+    if (ret != ERR_OK) {
         return ret;
     }
-    TriggerProxyCallbacks(want, connectInfo, resultInfo, proxy);
-    resultInfo.result = DExtConnectResult::SUCCESS;
-    return ret;
+    {
+        std::lock_guard<std::mutex> autoLock(svcDConnectLock_);
+        auto it = svcDConnMap_.find(bundleName);
+        if (it != svcDConnMap_.end() && it->second != nullptr) {
+            it->second->PublishDExtensionNotification(connectInfo.sourceInfo.deviceId,
+                bundleName, connectInfo.sinkInfo.userId, displayName, bundleResourceInfo);
+        }
+    }
+    return FinalizeDExtensionConnection(want, connectInfo, proxy, isDelay, resultInfo);
+}
+
+ void DistributedSchedService::SetDExtensionConnected(bool connected)
+{
+    HILOGI("called.");
+    if (connected) {
+        dExtensionConnected_.store(true);
+        return;
+    }
+    std::lock_guard<std::mutex> autoLock(svcDConnectLock_);
+    for (auto it = svcDConnMap_.begin(); it != svcDConnMap_.end(); ++it) {
+        if (it->second != nullptr && it->second->IsExtAbilityConnected()) {
+            HILOGI("bundleName: %{public}s still connected, keep dExtensionConnected_ true", it->first.c_str());
+            return;
+        }
+    }
+    dExtensionConnected_.store(false);
 }
 
 void DistributedSchedService::OnStart(const SystemAbilityOnDemandReason &startReason)
@@ -435,17 +632,21 @@ void DistributedSchedService::OnStop(const SystemAbilityOnDemandReason &stopReas
     }
     DistributedSchedAdapter::GetInstance().UnRegisterMissionListener(missionFocusedListener_);
     DmsContinueConditionMgr::GetInstance().UnInit();
+    MissionLoader::GetInstance().Unload();
 #endif
 
 #ifdef DMSFWK_INTERACTIVE_ADAPTER
     {
         std::lock_guard<std::mutex> autoLock(dmsAdapetrLock_);
+        SoftbusAdapter::GetInstance().dmsAdapetr_ = {};
+        dmsAdapetr_ = {};
         dlclose(dllHandle_);
         dllHandle_ = nullptr;
     };
 #endif
     dataShareManager.UnInit();
     DmsKvSyncE2E::GetInstance()->UnsubscriptionAccount();
+    intentPlugin_.reset();
     HILOGI("OnStop dms service end");
 }
 
@@ -489,6 +690,16 @@ void DistributedSchedService::HandleBootStart(const SystemAbilityOnDemandReason 
         }
         HILOGI("UnloadSystemAbility dms ok");
     }
+#ifdef SUPPORT_COMMON_EVENT_SERVICE
+    if ((startReason.GetName() != BOOT_COMPLETED_EVENT || !dmDeviceInfoList.empty()) &&
+        componentChangeHandler_ != nullptr) {
+        componentChangeHandler_->PostTask([]() {
+                HILOGI("start Reclaim.");
+                DistributedSchedMemoryUtils::GetInstance().ReclaimNow();
+                HILOGI("end.");
+            }, MEMRE_CLEAN_DELAY);
+    }
+#endif
 }
 
 // LCOV_EXCL_START
@@ -553,7 +764,10 @@ void DistributedSchedService::DeviceOnlineNotify(const std::string& networkId)
 {
     DistributedSchedAdapter::GetInstance().DeviceOnline(networkId);
 #ifdef SUPPORT_DISTRIBUTED_MISSION_MANAGER
-    DistributedSchedMissionManager::GetInstance().DeviceOnlineNotify(networkId);
+    auto& loader = MissionLoader::GetInstance();
+    if (loader.IsLoaded() && loader.DeviceOnlineNotify) {
+        loader.DeviceOnlineNotify(networkId);
+    }
     if (!MultiUserManager::GetInstance().CheckRegSoftbusListener() &&
         DistributedHardware::DeviceManager::GetInstance().IsSameAccount(networkId)) {
         HILOGI("DMSContinueRecvMgr need init");
@@ -576,8 +790,15 @@ void DistributedSchedService::DeviceOfflineNotify(const std::string& networkId)
     auto recvMgr = MultiUserManager::GetInstance().GetCurrentRecvMgr();
     CHECK_POINTER_RETURN(recvMgr, "recvMgr");
     recvMgr->NotifyDeviceOffline(networkId);
-    DistributedSchedMissionManager::GetInstance().DeviceOfflineNotify(networkId);
+    auto& loader = MissionLoader::GetInstance();
+    if (loader.Load() && loader.DeviceOfflineNotify) {
+        loader.DeviceOfflineNotify(networkId);
+    }
 #endif
+    auto plugin = GetIntentPlugin();
+    if (plugin != nullptr) {
+        plugin->OnDeviceOffline(networkId);
+    }
 }
 
 void DistributedSchedService::DeviceOfflineNotifyAfterDelete(const std::string& networkId)
@@ -611,6 +832,11 @@ bool DistributedSchedService::Init()
     if (SwitchStatusDependency::GetInstance().IsContinueSwitchOn()) {
         DSchedContinueManager::GetInstance().Init();
     }
+    bool isDisableIntent = system::GetBoolParameter(DISABLE_INTENT_SERVICE, false);
+    HILOGI("isDisableIntent: %{public}d", isDisableIntent);
+    if (!isDisableIntent) {
+        DSchedTransportSoftbusAdapter::GetInstance().InitIntentChannel();
+    }
     connectDeathRecipient_ = sptr<IRemoteObject::DeathRecipient>(new ConnectDeathRecipient());
     callerDeathRecipient_ = sptr<IRemoteObject::DeathRecipient>(new CallerDeathRecipient());
     callerDeathRecipientForLocalDevice_ = sptr<IRemoteObject::DeathRecipient>(
@@ -631,8 +857,6 @@ void DistributedSchedService::InitMissionManager()
     if (!AddSystemAbilityListener(WINDOW_MANAGER_SERVICE_ID)) {
         HILOGE("Add System Ability Listener failed!");
     }
-    DistributedSchedMissionManager::GetInstance().Init();
-    DistributedSchedMissionManager::GetInstance().InitDataStorage();
     InitCommonEventListener();
     InitWifiStateListener();
     InitWifiSemiStateListener();
@@ -650,10 +874,20 @@ void DistributedSchedService::OnAddSystemAbility(int32_t systemAbilityId, const 
         missionFocusedListener_ = sptr<DistributedMissionFocusedListener>(new DistributedMissionFocusedListener());
         missionFocusedListener_->Init();
     }
-    int32_t ret = DistributedSchedAdapter::GetInstance().RegisterMissionListener(missionFocusedListener_);
-    if (ret != ERR_OK) {
-        HILOGE("get RegisterMissionListener failed, ret: %{public}d", ret);
+    int32_t ret = ERR_OK;
+    for (int32_t retryCount = 0; retryCount < MAX_RETRY_COUNT; retryCount++) {
+        ret = DistributedSchedAdapter::GetInstance().RegisterMissionListener(missionFocusedListener_);
+        if (ret == ERR_OK) {
+            HILOGI("RegisterMissionListener success.");
+            return;
+        }
+        if (retryCount < MAX_RETRY_COUNT - 1) {
+            HILOGW("RegisterMissionListener failed, will retry, count:%{public}d, ret:%{public}d", retryCount + 1, ret);
+            std::this_thread::sleep_for(std::chrono::milliseconds(RETRY_REGISTER_INTERVAL));
+        }
     }
+    HILOGE("RegisterMissionListener failed after %{public}d attempts, ret:%{public}d, systemAbilityId:%{public}d",
+        MAX_RETRY_COUNT, ret, systemAbilityId);
 }
 
 void DistributedSchedService::RegisterDataShareObserver(const std::string& key)
@@ -706,10 +940,16 @@ int32_t DistributedSchedService::ContinueStateCallbackRegister(
     stateCallbackInfo.missionId = missionId;
     stateCallbackInfo.bundleName = bundleName;
     stateCallbackInfo.moduleName = moduleName;
-    stateCallbackInfo.abilityName = abilityName;
-
+    if (bundleName.empty()) {
+        HILOGE("ContinueStateCallbackRegister invalid bundleName");
+        return INVALID_PARAMETERS_ERR;
+    }
     if (callback == nullptr) {
         return NO_CONNECT_CALLBACK_ERR;
+    }
+    if (!VerifyContinueStateCallbackCaller(bundleName)) {
+        HILOGE("ContinueStateCallbackRegister caller bundle mismatch, bundleName: %{public}s", bundleName.c_str());
+        return INVALID_PARAMETERS_ERR;
     }
 
     int32_t result = DSchedContinueManager::GetInstance().ContinueStateCallbackRegister(stateCallbackInfo, callback);
@@ -727,9 +967,16 @@ int32_t DistributedSchedService::ContinueStateCallbackUnRegister(
     stateCallbackInfo.missionId = missionId;
     stateCallbackInfo.bundleName = bundleName;
     stateCallbackInfo.moduleName = moduleName;
-    stateCallbackInfo.abilityName = abilityName;
+    if (bundleName.empty()) {
+        HILOGE("ContinueStateCallbackUnRegister invalid bundleName");
+        return INVALID_PARAMETERS_ERR;
+    }
+    if (!VerifyContinueStateCallbackCaller(bundleName)) {
+        HILOGE("ContinueStateCallbackUnRegister caller bundle mismatch, bundleName: %{public}s", bundleName.c_str());
+        return INVALID_PARAMETERS_ERR;
+    }
 
-    int32_t result =  DSchedContinueManager::GetInstance().ContinueStateCallbackUnRegister(stateCallbackInfo);
+    int32_t result = DSchedContinueManager::GetInstance().ContinueStateCallbackUnRegister(stateCallbackInfo);
     HILOGI("ContinueStateCallbackUnRegister end, result: %{public}d", result);
     return result;
 }
@@ -758,6 +1005,9 @@ void DistributedSchedService::InitCommonEventListener()
     matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_ADDED);
     matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_REMOVED);
     matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_CHANGED);
+    matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_CHARGING);
+    matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGIN);
+    matchingSkills.AddEvent(EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGOUT);
     EventFwk::CommonEventSubscribeInfo subscribeInfo(matchingSkills);
     auto applyMonitor = std::make_shared<CommonEventListener>(subscribeInfo);
     EventFwk::CommonEventManager::SubscribeCommonEvent(applyMonitor);
@@ -833,7 +1083,8 @@ bool DistributedSchedService::CheckRemoteOsType(const std::string& netwokId)
 
     HILOGI("Remote device OsType %{public}d, netwokId: %{public}s.", devInfo->GetDeviceOSType(),
         GetAnonymStr(netwokId).c_str());
-    return (devInfo->GetDeviceOSType() == Constants::HO_OS_TYPE_EX);
+    return (devInfo->GetDeviceOSType() == Constants::HO_OS_TYPE_EX ||
+        devInfo->GetDeviceOSType() == Constants::HO_OS_TYPE);
 }
 
 int32_t DistributedSchedService::GetDmsInteractiveAdapterProxy()
@@ -880,6 +1131,8 @@ int32_t DistributedSchedService::GetDmsInteractiveAdapterProxy()
 
     if (ret != ERR_OK) {
         HILOGE("Get remote dms interactive adapter proxy fail, dlclose handle.");
+        SoftbusAdapter::GetInstance().dmsAdapetr_ = {};
+        dmsAdapetr_ = {};
         dlclose(dllHandle_);
         dllHandle_ = nullptr;
     }
@@ -1129,7 +1382,7 @@ int32_t DistributedSchedService::GetCallerInfo(const std::string &localDeviceId,
 int32_t DistributedSchedService::StartRemoteAbility(const OHOS::AAFwk::Want& want,
     int32_t callerUid, int32_t requestCode, uint32_t accessToken, uint32_t specifyTokenId)
 {
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_TOKEN(accessToken, specifyTokenId, COLLABORATION_SERVICE);
     if (!MultiUserManager::GetInstance().IsCallerForeground(callerUid)) {
         HILOGW("The current user is not foreground. callingUid: %{public}d .", callerUid);
         return DMS_NOT_FOREGROUND_USER;
@@ -1204,11 +1457,32 @@ void DistributedSchedService::SetCallerExtraInfo(CallerInfo &callerInfo, uint32_
     }
 }
 
+std::string DistributedSchedService::GetBundleNameFromToken(uint32_t accessToken, uint32_t specifyTokenId)
+{
+    HILOGI("called");
+    if (specifyTokenId != 0) {
+        accessToken = specifyTokenId;
+    }
+    auto tokenType = Security::AccessToken::AccessTokenKit::GetTokenTypeFlag(accessToken);
+    if (tokenType == Security::AccessToken::ATokenTypeEnum::TOKEN_HAP) {
+        Security::AccessToken::HapTokenInfo hapInfo;
+        auto ret = Security::AccessToken::AccessTokenKit::GetHapTokenInfo(accessToken, hapInfo);
+        if (ret != Security::AccessToken::AccessTokenKitRet::RET_SUCCESS) {
+            HILOGE("get hap tokenInfo failed, ret: %{public}d", ret);
+            return "";
+        }
+        HILOGI("get bundleName: %{public}s from token", GetAnonymStr(hapInfo.bundleName).c_str());
+        return hapInfo.bundleName;
+    }
+    HILOGE("tokenType is not TOKEN_HAP");
+    return "";
+}
+
 int32_t DistributedSchedService::StartAbilityFromRemote(const OHOS::AAFwk::Want& want,
     const OHOS::AppExecFwk::AbilityInfo& abilityInfo, int32_t requestCode,
     const CallerInfo& callerInfo, const AccountInfo& accountInfo)
 {
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_BUNDLENAME(want.GetElement().GetBundleName(), COLLABORATION_SERVICE);
     std::string localDeviceId;
     std::string timeInfo;
     std::string deviceId = want.GetElement().GetDeviceID();
@@ -1422,7 +1696,10 @@ int32_t DistributedSchedService::ContinueAbilityWithTimeout(const std::string& d
     int64_t saveDataBegin = GetTickCount();
     DmsContinueTime::GetInstance().SetSaveDataDurationBegin(saveDataBegin);
     DmsRadar::GetInstance().SaveDataDmsContinue("ContinueAbility", ERR_OK);
-    int32_t result = AbilityManagerClient::GetInstance()->ContinueAbility(dstDeviceId, missionId, remoteBundleVersion);
+    int32_t userId = -1;
+    DmsUserAndAccountUtil::GetForegroundUserId(userId);
+    int32_t result = AbilityManagerClient::GetInstance()->ContinueAbility(
+        dstDeviceId, missionId, remoteBundleVersion, userId);
     HILOGI("result: %{public}d!", result);
     if (result == ERR_INVALID_VALUE) {
         return MISSION_FOR_CONTINUING_IS_NOT_ALIVE;
@@ -2076,7 +2353,7 @@ int32_t DistributedSchedService::GetUidLocked(const std::list<ConnectAbilitySess
 int32_t DistributedSchedService::ConnectRemoteAbility(const OHOS::AAFwk::Want& want,
     const sptr<IRemoteObject>& connect, int32_t callerUid, int32_t callerPid, uint32_t accessToken)
 {
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_TOKEN(accessToken, 0, COLLABORATION_SERVICE);
     if (!MultiUserManager::GetInstance().IsCallerForeground(callerUid)) {
         HILOGW("The current user is not foreground. callingUid: %{public}d .", callerUid);
         return DMS_NOT_FOREGROUND_USER;
@@ -2453,7 +2730,7 @@ int32_t DistributedSchedService::SaveConnectToken(const OHOS::AAFwk::Want& want,
 int32_t DistributedSchedService::StartRemoteAbilityByCall(const OHOS::AAFwk::Want& want,
     const sptr<IRemoteObject>& connect, int32_t callerUid, int32_t callerPid, uint32_t accessToken)
 {
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_TOKEN(accessToken, 0, COLLABORATION_SERVICE);
     if (!MultiUserManager::GetInstance().IsCallerForeground(callerUid)) {
         HILOGW("The current user is not foreground. callingUid: %{public}d .", callerUid);
         return DMS_NOT_FOREGROUND_USER;
@@ -2505,7 +2782,7 @@ int32_t DistributedSchedService::StartRemoteAbilityByCall(const OHOS::AAFwk::Wan
 int32_t DistributedSchedService::ReleaseRemoteAbility(const sptr<IRemoteObject>& connect,
     const AppExecFwk::ElementName &element)
 {
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_BUNDLENAME(element.GetBundleName(), COLLABORATION_SERVICE);
     if (connect == nullptr) {
         HILOGE("ReleaseRemoteAbility connect is null");
         return INVALID_PARAMETERS_ERR;
@@ -2538,7 +2815,7 @@ int32_t DistributedSchedService::StartAbilityByCallFromRemote(const OHOS::AAFwk:
     const sptr<IRemoteObject>& connect, const CallerInfo& callerInfo, const AccountInfo& accountInfo)
 {
     HILOGI("[PerformanceTest] DistributedSchedService StartAbilityByCallFromRemote begin");
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_BUNDLENAME(want.GetElement().GetBundleName(), COLLABORATION_SERVICE);
     if (connect == nullptr) {
         HILOGE("StartAbilityByCallFromRemote connect is null");
         return INVALID_REMOTE_PARAMETERS_ERR;
@@ -2904,7 +3181,7 @@ int32_t DistributedSchedService::ConnectAbilityFromRemote(const OHOS::AAFwk::Wan
         HILOGE("ConnectAbilityFromRemote connect is null");
         return INVALID_REMOTE_PARAMETERS_ERR;
     }
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_BUNDLENAME(want.GetElement().GetBundleName(), COLLABORATION_SERVICE);
     HILOGI("ConnectAbilityFromRemote uid is %{public}d, pid is %{public}d, AccessTokenID is %{public}s",
         callerInfo.uid, callerInfo.pid, GetAnonymStr(std::to_string(callerInfo.accessToken)).c_str());
     std::string localDeviceId;
@@ -2936,6 +3213,7 @@ int32_t DistributedSchedService::ConnectAbilityFromRemote(const OHOS::AAFwk::Wan
     HILOGI("[PerformanceTest] ConnectAbilityFromRemote end");
     if (errCode == ERR_OK) {
         std::lock_guard<std::mutex> autoLock(connectLock_);
+        itConnect = connectAbilityMap_.find(connect);
         if (itConnect == connectAbilityMap_.end()) {
             ConnectInfo connectInfo {callerInfo, callbackWrapper, want.GetElement()};
             ReportDistributedComponentChange(connectInfo, DISTRIBUTED_COMPONENT_ADD,
@@ -2964,12 +3242,14 @@ int32_t DistributedSchedService::DisconnectEachRemoteAbilityLocked(const std::st
 int32_t DistributedSchedService::DisconnectRemoteAbility(const sptr<IRemoteObject>& connect, int32_t callerUid,
     uint32_t accessToken)
 {
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    if (DmsKvSyncE2E::GetInstance()->IsMDMControl()) {
+        std::string bundleName = GetBundleNameFromConnectAbilityMap(connect);
+        CHECK_MDM_CONTROL_BY_BUNDLENAME(bundleName, COLLABORATION_SERVICE);
+    }
     if (connect == nullptr) {
         HILOGE("DisconnectRemoteAbility connect is null");
         return INVALID_PARAMETERS_ERR;
     }
-
     std::list<ConnectAbilitySession> sessionsList;
     {
         std::lock_guard<std::mutex> autoLock(distributedLock_);
@@ -2979,6 +3259,7 @@ int32_t DistributedSchedService::DisconnectRemoteAbility(const sptr<IRemoteObjec
             int32_t uid = GetUidLocked(sessionsList);
             // also decrease number when erase connect
             DecreaseConnectLocked(uid);
+
             connect->RemoveDeathRecipient(connectDeathRecipient_);
             if (!sessionsList.empty()) {
                 ReportDistributedComponentChange(sessionsList.front().GetCallerInfo(), DISTRIBUTED_COMPONENT_REMOVE,
@@ -3013,7 +3294,6 @@ int32_t DistributedSchedService::DisconnectAbilityFromRemote(const sptr<IRemoteO
         HILOGE("DisconnectAbilityFromRemote connect is null");
         return INVALID_REMOTE_PARAMETERS_ERR;
     }
-
     HILOGD("[PerformanceTest] DisconnectAbilityFromRemote begin");
     std::string localDeviceId;
     AppExecFwk::AbilityInfo abilityInfo;
@@ -3142,7 +3422,10 @@ void DistributedSchedService::ProcessDeviceOffline(const std::string& deviceId)
         HILOGE("ProcessDeviceOffline check deviceId failed");
         return;
     }
-    DistributedSchedMissionManager::GetInstance().NotifyNetDisconnectOffline();
+    auto& loader = MissionLoader::GetInstance();
+    if (loader.Load() && loader.MissionNotifyNetDisconnectOffline) {
+        loader.MissionNotifyNetDisconnectOffline();
+    }
     RemoveConnectAbilityInfo(deviceId);
     ProcessCalleeOffline(deviceId);
     ProcessFreeInstallOffline(deviceId);
@@ -3343,21 +3626,32 @@ void DistributedSchedService::DumpElementLocked(const std::list<AppExecFwk::Elem
 int32_t DistributedSchedService::GetMissionInfos(const std::string& deviceId, int32_t numMissions,
     std::vector<MissionInfo>& missionInfos)
 {
-    return DistributedSchedMissionManager::GetInstance().GetMissionInfos(deviceId, numMissions, missionInfos);
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.GetMissionInfos) {
+        return ERR_NULL_OBJECT;
+    }
+    return loader.GetMissionInfos(deviceId, numMissions, missionInfos);
 }
 
 int32_t DistributedSchedService::NotifyMissionsChangedFromRemote(const std::vector<DstbMissionInfo>& missionInfos,
     const CallerInfo& callerInfo)
 {
-    return DistributedSchedMissionManager::GetInstance()
-        .NotifyMissionsChangedFromRemote(callerInfo, missionInfos);
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.MissionStartSyncMissionsFromRemote) {
+        return ERR_NULL_OBJECT;
+    }
+    return loader.MissionStartSyncMissionsFromRemote(callerInfo,
+        const_cast<std::vector<DstbMissionInfo>&>(missionInfos));
 }
 
 int32_t DistributedSchedService::GetRemoteMissionSnapshotInfo(const std::string& networkId, int32_t missionId,
     std::unique_ptr<MissionSnapshot>& missionSnapshot)
 {
-    return DistributedSchedMissionManager::GetInstance()
-        .GetRemoteMissionSnapshotInfo(networkId, missionId, missionSnapshot);
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.GetRemoteMissionSnapshotInfo) {
+        return ERR_NULL_OBJECT;
+    }
+    return loader.GetRemoteMissionSnapshotInfo(networkId, missionId, missionSnapshot);
 }
 
 int32_t DistributedSchedService::RegisterMissionListener(const std::u16string& devId,
@@ -3367,7 +3661,11 @@ int32_t DistributedSchedService::RegisterMissionListener(const std::u16string& d
         HILOGW("The current user is not foreground. callingUid: %{public}d.", callingUid);
         return DMS_NOT_FOREGROUND_USER;
     }
-    return DistributedSchedMissionManager::GetInstance().RegisterMissionListener(devId, obj);
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.RegisterMissionListener) {
+        return ERR_NULL_OBJECT;
+    }
+    return loader.RegisterMissionListener(devId, obj);
 }
 
 int32_t DistributedSchedService::RegisterOnListener(const std::string& type,
@@ -3385,7 +3683,11 @@ int32_t DistributedSchedService::RegisterOffListener(const std::string& type,
 int32_t DistributedSchedService::UnRegisterMissionListener(const std::u16string& devId,
     const sptr<IRemoteObject>& obj)
 {
-    return DistributedSchedMissionManager::GetInstance().UnRegisterMissionListener(devId, obj);
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.UnRegisterMissionListener) {
+        return ERR_NULL_OBJECT;
+    }
+    return loader.UnRegisterMissionListener(devId, obj);
 }
 
 int32_t DistributedSchedService::StartSyncRemoteMissions(const std::string& devId, bool fixConflict, int64_t tag,
@@ -3395,8 +3697,11 @@ int32_t DistributedSchedService::StartSyncRemoteMissions(const std::string& devI
         HILOGW("The current user is not foreground. callingUid: %{public}d.", callingUid);
         return DMS_NOT_FOREGROUND_USER;
     }
-    return DistributedSchedMissionManager::GetInstance().StartSyncRemoteMissions(devId, fixConflict,
-        tag, callingTokenId);
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.StartSyncRemoteMissions) {
+        return ERR_NULL_OBJECT;
+    }
+    return loader.StartSyncRemoteMissions(devId, fixConflict, tag, callingTokenId);
 }
 
 int32_t DistributedSchedService::StopSyncRemoteMissions(const std::string& devId, int32_t callingUid)
@@ -3405,18 +3710,29 @@ int32_t DistributedSchedService::StopSyncRemoteMissions(const std::string& devId
         HILOGW("The current user is not foreground. callingUid: %{public}d.", callingUid);
         return DMS_NOT_FOREGROUND_USER;
     }
-    return DistributedSchedMissionManager::GetInstance().StopSyncRemoteMissions(devId, false, true);
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.StopSyncRemoteMissions) {
+        return ERR_NULL_OBJECT;
+    }
+    return loader.StopSyncRemoteMissions(devId, false, true);
 }
 
 int32_t DistributedSchedService::StartSyncMissionsFromRemote(const CallerInfo& callerInfo,
     std::vector<DstbMissionInfo>& missionInfos)
 {
-    return DistributedSchedMissionManager::GetInstance().StartSyncMissionsFromRemote(callerInfo, missionInfos);
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.MissionStartSyncMissionsFromRemote) {
+        return ERR_NULL_OBJECT;
+    }
+    return loader.MissionStartSyncMissionsFromRemote(callerInfo, missionInfos);
 }
 
 int32_t DistributedSchedService::StopSyncMissionsFromRemote(const CallerInfo& callerInfo)
 {
-    DistributedSchedMissionManager::GetInstance().StopSyncMissionsFromRemote(callerInfo.sourceDeviceId);
+    auto& loader = MissionLoader::GetInstance();
+    if (loader.Load() && loader.MissionStopSyncMissionsFromRemote) {
+        loader.MissionStopSyncMissionsFromRemote(callerInfo.sourceDeviceId);
+    }
     return ERR_NONE;
 }
 
@@ -3550,6 +3866,22 @@ bool DistributedSchedService::CheckCallingUid()
     return callingUid < HID_HAP;
 }
 
+bool DistributedSchedService::VerifyContinueStateCallbackCaller(const std::string &bundleName)
+{
+    int32_t callingUid = IPCSkeleton::GetCallingUid();
+    std::string callerBundleName;
+    if (!BundleManagerInternal::GetSpecifyBundleNameFromBms(callingUid, callerBundleName)) {
+        HILOGE("Get specify bundle name from Bms fail, callingUid: %{public}d", callingUid);
+        return false;
+    }
+    if (callerBundleName != bundleName) {
+        HILOGE("caller bundle mismatch, callingUid: %{public}d, callerBundle: %{public}s, reqBundle: %{public}s",
+            callingUid, callerBundleName.c_str(), bundleName.c_str());
+        return false;
+    }
+    return true;
+}
+
 void DistributedSchedService::GetContinueEventInfo(int32_t callingUid, std::vector<EventNotify> &events)
 {
     if (callingUid == DEFAULT_REQUEST_CODE && dschedContinuation_ != nullptr) {
@@ -3659,7 +3991,7 @@ int32_t DistributedSchedService::SetCallerInfo(
 int32_t DistributedSchedService::StartRemoteFreeInstall(const OHOS::AAFwk::Want& want, int32_t callerUid,
     int32_t requestCode, uint32_t accessToken, const sptr<IRemoteObject>& callback)
 {
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_TOKEN(accessToken, 0, COLLABORATION_SERVICE);
     HILOGI("called");
     std::string localDeviceId;
     std::string deviceId = want.GetElement().GetDeviceID();
@@ -3755,7 +4087,9 @@ bool DistributedSchedService::CheckSinkAccessControlUser(const FreeInstallInfo& 
         .userId = info.accountInfo.userId,
     };
     AccountInfo dstAccountInfo;
-    if (!DistributedSchedMissionManager::GetInstance().GetOsAccountData(dstAccountInfo)) {
+    auto& loader = MissionLoader::GetInstance();
+    if (!loader.Load() || !loader.MissionGetOsAccountData ||
+        !loader.MissionGetOsAccountData(dstAccountInfo)) {
         HILOGE("Get Os accountId and userId fail.");
         return false;
     }
@@ -4193,7 +4527,7 @@ int32_t DistributedSchedService::CheckCollabStartPermission(const OHOS::AAFwk::W
 int32_t DistributedSchedService::StopRemoteExtensionAbility(const OHOS::AAFwk::Want& want, int32_t callerUid,
     uint32_t accessToken, int32_t extensionType)
 {
-    CHECK_MDM_CONTROL(DmsKvSyncE2E::GetInstance()->IsMDMControl());
+    CHECK_MDM_CONTROL_BY_TOKEN(accessToken, 0, COLLABORATION_SERVICE);
     std::string localDeviceId;
     std::string deviceId = want.GetDeviceId();
     if (!GetLocalDeviceId(localDeviceId) || !CheckDeviceId(localDeviceId, deviceId)) {
@@ -4271,6 +4605,128 @@ void DistributedSchedService::SetCleanMissionFlag(const OHOS::AAFwk::Want& want,
         return;
     }
     dschedContinuation_->SetCleanMissionFlag(missionId, isCleanMission);
+}
+
+std::string DistributedSchedService::GetBundleNameFromConnectAbilityMap(const sptr<IRemoteObject>& connect)
+{
+    std::string bundleName = "";
+    {
+        std::lock_guard<std::mutex> autoLock(distributedLock_);
+        auto it = distributedConnectAbilityMap_.find(connect);
+        if (it != distributedConnectAbilityMap_.end() && !it->second.empty()) {
+            auto elementsList = it->second.front().GetElementsList();
+            if (!elementsList.empty()) {
+                bundleName = elementsList.front().GetBundleName();
+            }
+        }
+    }
+    return bundleName;
+}
+
+bool DistributedSchedService::CheckMDMControlByUid(int32_t uid)
+{
+    if (!DmsKvSyncE2E::GetInstance()->IsMDMControl()) {
+        return false;
+    }
+
+    std::string bundleName;
+    if (!BundleManagerInternal::GetSpecifyBundleNameFromBms(uid, bundleName)) {
+        HILOGE("Failed to get bundleName for uid: %{public}d", uid);
+        return true;
+    }
+    HILOGI("Got bundleName: %{public}s", GetAnonymStr(bundleName).c_str());
+
+    std::string appId;
+    if (!BundleManagerInternal::GetCallerAppIdFromBms(bundleName, appId)) {
+        HILOGE("Failed to get appId for bundleName: %{public}s", GetAnonymStr(bundleName).c_str());
+        return true;
+    }
+    HILOGI("Got appId: %{public}s", GetAnonymStr(appId).c_str());
+
+    int32_t activeAccountId = DmsKvSyncE2E::GetInstance()->GetActiveAccountId();
+    bool isControlled = DmsKvSyncE2E::GetInstance()->IsMDMControlWithExemption(
+        bundleName, COLLABORATION_SERVICE, activeAccountId);
+
+    HILOGI("bundleName: %{public}s, appId: %{public}s, isMDMControlled: %{public}d",
+        GetAnonymStr(bundleName).c_str(), GetAnonymStr(appId).c_str(), isControlled);
+
+    return isControlled;
+}
+
+std::shared_ptr<IIntentPlugin> DistributedSchedService::LoadIntentPlugin()
+{
+    if (intentPlugin_ != nullptr) {
+        return intentPlugin_;
+    }
+    std::lock_guard<std::mutex> lock(intentLoadMutex_);
+    if (intentPlugin_ != nullptr) {
+        return intentPlugin_;
+    }
+    #if (defined(__aarch64__) || defined(__x86_64__))
+    char resolvedPath[100] = "/system/lib64/platformsdk/libdistributed_intent.z.so";
+#else
+    char resolvedPath[100] = "/system/lib/platformsdk/libdistributed_intent.z.so";
+#endif
+
+    static DmsIntentProviderImpl provider;
+
+    void* handle = dlopen(resolvedPath, RTLD_NOW);
+    if (handle == nullptr) {
+        HILOGE("dlopen libdistributed_intent.z.so failed: %{public}s", dlerror());
+        return nullptr;
+    }
+
+    auto createFn = reinterpret_cast<void*(*)(IIntentProvider*)>(dlsym(handle, "CreateIntentPlugin"));
+    if (createFn == nullptr) {
+        HILOGE("dlsym CreateIntentPlugin failed: %{public}s", dlerror());
+        dlclose(handle);
+        return nullptr;
+    }
+
+    void* pluginPtr = createFn(&provider);
+    if (pluginPtr == nullptr) {
+        HILOGE("CreateIntentPlugin returned null");
+        dlclose(handle);
+        return nullptr;
+    }
+
+    intentPlugin_.reset(static_cast<IIntentPlugin*>(pluginPtr));
+    HILOGI("LoadIntentPlugin success");
+    return intentPlugin_;
+}
+
+void DistributedSchedService::EnsureIntentPluginLoaded()
+{
+    LoadIntentPlugin();
+}
+
+std::shared_ptr<IIntentPlugin> DistributedSchedService::GetIntentPlugin()
+{
+    return intentPlugin_;
+}
+
+int32_t DistributedSchedService::StartRemoteIntent(const OHOS::AAFwk::Want& want,
+    const IntentCallerInfo& callerInfo, const sptr<IRemoteObject>& resultCallback)
+{
+    HILOGI("StartRemoteIntent");
+    auto plugin = LoadIntentPlugin();
+    if (plugin == nullptr) {
+        HILOGE("intent plugin not loaded");
+        return ERR_DI_SYSTEM_WORK_ABNORMALLY;
+    }
+    return plugin->StartRemoteIntent(want, callerInfo, resultCallback);
+}
+
+int32_t DistributedSchedService::SendIntentResult(const OHOS::AAFwk::Want& want,
+    const IntentCallerInfo& callerInfo, const std::string& msg)
+{
+    HILOGI("SendIntentResult");
+    auto plugin = LoadIntentPlugin();
+    if (plugin == nullptr) {
+        HILOGE("intent plugin not loaded");
+        return ERR_DI_SYSTEM_WORK_ABNORMALLY;
+    }
+    return plugin->SendIntentResult(want, callerInfo, msg);
 }
 } // namespace DistributedSchedule
 } // namespace OHOS

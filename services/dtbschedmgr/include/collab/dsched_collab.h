@@ -35,9 +35,9 @@
 namespace OHOS {
 namespace DistributedSchedule {
 namespace {
-const std::string KEY_START_OPTION = "ohos.collabrate.key.start.option";
-const std::string VALUE_START_OPTION_FOREGROUND = "ohos.collabrate.value.foreground";
-const std::string VALUE_START_OPTION_BACKGROUND = "ohos.collabrate.value.background";
+constexpr const char* KEY_START_OPTION = "ohos.collabrate.key.start.option";
+constexpr const char* VALUE_START_OPTION_FOREGROUND = "ohos.collabrate.value.foreground";
+constexpr const char* VALUE_START_OPTION_BACKGROUND = "ohos.collabrate.value.background";
 }
 using AccountInfo = IDistributedSched::AccountInfo;
 
@@ -262,12 +262,20 @@ private:
         const int32_t &sinkPid, const int32_t &sinkUid, const int32_t &sinkAccessTokenId);
     int32_t CleanUpSession();
     void UpdateState(CollabStateType stateType);
+#ifdef EFFICIENCY_MANAGER_ENABLE
+    void ReportDistributedComponentChange(int32_t changeType, int32_t deviceType);
+#endif
 
     sptr<AppExecFwk::IAppMgr> GetAppManager();
     bool RegisterAbilityLifecycleObserver(const std::string &bundleName);
     void UnregisterAbilityLifecycleObserver();
 
     void OnDataRecv(const std::string &peerDeviceId, int32_t command, std::shared_ptr<DSchedDataBuffer> dataBuffer);
+    bool CheckMDMControl();
+    void HandleSourceGetVersionCmd(const std::string &jsonStr);
+    void HandleSinkStartCmd(const std::string &jsonStr, const std::string &peerDeviceId);
+    void HandleNotifyResultCmd(const std::string &jsonStr);
+    void HandleDisconnectCmd();
     void OnShutDown();
     void OnBind();
     void SetScreenLockParameters(AAFwk::WantParams& wantParams);
@@ -285,6 +293,11 @@ private:
     std::mutex eventMutex_;
 
     DSchedCollabInfo collabInfo_;
+    // Protects collabInfo_ against concurrent multi-field writes (binder/manager event
+    // threads) and torn reads (collab event thread/wifi thread). Never held across
+    // SendRequest/SendEvent/IPC calls; lock order: eventMutex_ -> collabInfoMutex_,
+    // manager collabMutex_ -> collabInfoMutex_ (one-way only).
+    std::mutex collabInfoMutex_;
     int32_t softbusSessionId_ = INVALID_SESSION_ID;
     sptr<AbilityLifecycleObserver> appStateObserver_ = nullptr;
     std::atomic<bool> isDisconnected_ = false;

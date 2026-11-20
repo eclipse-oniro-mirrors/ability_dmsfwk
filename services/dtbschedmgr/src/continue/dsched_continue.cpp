@@ -48,6 +48,7 @@
 #include "scene_board_judgement.h"
 #include "softbus_adapter/transport/dsched_transport_softbus_adapter.h"
 #include "softbus_error_code.h"
+#include "util/dms_user_and_account_util.h"
 
 namespace OHOS {
 namespace DistributedSchedule {
@@ -140,7 +141,9 @@ DSchedContinue::DSchedContinue(int32_t subServiceType, int32_t direction,  const
     HILOGI("DSchedContinue create");
     version_ = DSCHED_CONTINUE_PROTOCOL_VERSION;
     continueByType_ = !continueInfo.continueType_.empty();
-
+#ifdef DMSFWK_ENABLE_MULTI_DISTRIBUTED_ACCOUNTS
+    DmsUserAndAccountUtil::GetForegroundUserId(userId_);
+#endif
     SetEventData();
     NotifyDSchedEventResult(ERR_OK);
 }
@@ -176,6 +179,9 @@ DSchedContinue::DSchedContinue(std::shared_ptr<DSchedContinueStartCmd> startCmd,
         continueInfo_.sinkBundleName_ = missionInfo.want.GetBundle();
     }
     accountId_ = accountId;
+#ifdef DMSFWK_ENABLE_MULTI_DISTRIBUTED_ACCOUNTS
+    DmsUserAndAccountUtil::GetForegroundUserId(userId_);
+#endif
 }
 
 DSchedContinue::~DSchedContinue()
@@ -699,10 +705,10 @@ int32_t DSchedContinue::ExecuteContinueAbility(int32_t appVersion)
     DmsContinueTime::GetInstance().SetDurationEnd(CONTINUE_FIRST_TRANS_TIME, tick);
     DmsContinueTime::GetInstance().SetSaveDataDurationBegin(tick);
 
-    HILOGI("ExecuteContinueAbility call continueAbility begin, continueInfo: %{public}s",
-        continueInfo_.ToString().c_str());
+    HILOGI("ExecuteContinueAbility call continueAbility begin, continueInfo: %{public}s, userId:%{public}s",
+        continueInfo_.ToString().c_str(), GetAnonymInt32(userId_).c_str());
     result = AbilityManagerClient::GetInstance()->ContinueAbility(continueInfo_.sinkDeviceId_,
-        continueInfo_.missionId_, appVersion);
+        continueInfo_.missionId_, appVersion, userId_);
     HILOGI("ExecuteContinueAbility call continueAbility end, result: %{public}d.", result);
 
     if (result != ERR_OK) {
@@ -974,7 +980,8 @@ int32_t DSchedContinue::ExecuteContinueData(std::shared_ptr<DSchedContinueDataCm
     std::string localDeviceId;
     std::string deviceId = cmd->want_.GetElement().GetDeviceID();
     if (!GetLocalDeviceId(localDeviceId) ||
-        !CheckDeviceIdFromRemote(localDeviceId, deviceId, cmd->callerInfo_.sourceDeviceId)) {
+        !CheckDeviceIdFromRemote(localDeviceId, deviceId, cmd->callerInfo_.sourceDeviceId) ||
+        !DistributedSchedPermission::GetInstance().VerifySourceDeviceConnected(cmd->callerInfo_)) {
         HILOGE("check deviceId failed");
         return INVALID_REMOTE_PARAMETERS_ERR;
     }
@@ -1139,6 +1146,10 @@ bool DSchedContinue::WaitAbilityStateInitial(int32_t persistentId)
 
 int32_t DSchedContinue::StartAbility(OHOS::AAFwk::Want& want, int32_t requestCode)
 {
+    auto now = std::chrono::system_clock::now();
+    auto nowMs = std::chrono::time_point_cast<std::chrono::milliseconds>(now);
+    int64_t startTime = nowMs.time_since_epoch().count();
+    DmsContinueTime::GetInstance().SetStartAbilityTime(continueInfo_.sinkBundleName_, startTime);
     want.SetParam(OHOS::AAFwk::Want::PARAM_APP_CLONE_INDEX_KEY, 0);
     int32_t ret = AAFwk::AbilityManagerClient::GetInstance()->Connect();
     if (ret != ERR_OK) {
@@ -1508,6 +1519,8 @@ void DSchedContinue::OnDataRecv(int32_t command, std::shared_ptr<DSchedDataBuffe
             break;
         }
         case DSCHED_CONTINUE_CMD_END: {
+            std::string sinkNetworkId = continueInfo_.sinkDeviceId_;
+            DmsUE::GetInstance().ContinuationMessage(continueInfo_.sourceBundleName_, sinkNetworkId, ERR_OK);
             auto endCmd = std::make_shared<DSchedContinueEndCmd>();
             ret = endCmd->Unmarshal(jsonStr);
             if (ret != ERR_OK) {

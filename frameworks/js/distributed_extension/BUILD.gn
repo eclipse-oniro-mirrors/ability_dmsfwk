@@ -24,12 +24,17 @@ ohos_static_library("distributedextensionability_napi_fwk") {
     boundary_sanitize = true
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
   }
 
   sources = [ "distributed_extension_module.cpp" ]
 
-  external_deps = [ "napi:ace_napi" ]
+  external_deps = [
+    "libuv:uv",
+    "napi:ace_napi",
+    "node:node_header_notice",
+  ]
 
   part_name = "dmsfwk"
   subsystem_name = "ability"
@@ -65,8 +70,11 @@ ohos_shared_library("distributedextensionability") {
     boundary_sanitize = true
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
   }
+
+  cflags_cc = [ "-Oz" ]
 
   deps = [
     ":distributed_extension_ability_abc",

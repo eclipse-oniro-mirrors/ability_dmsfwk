@@ -269,7 +269,12 @@ cJSON* AVSenderEngine::GetVideoCodecAbility()
     }
 
     cJSON* result = cJSON_CreateObject();
-    cJSON_AddItemToObject(result, VIDEO_CODEC_LIST_KEY.c_str(), abilityList);
+    if (result == nullptr) {
+        HILOGE("create json object failed");
+        cJSON_Delete(abilityList);
+        return nullptr;
+    }
+    cJSON_AddItemToObject(result, VIDEO_CODEC_LIST_KEY, abilityList);
     return result;
 }
 
@@ -365,6 +370,10 @@ int32_t AVSenderEngine::Stop()
         return static_cast<int32_t>(Status::ERROR_WRONG_STATE);
     }
     Status ret = Status::OK;
+    ret = pipeline_->Stop();
+    if (ret == Status::OK) {
+        ChangeState(EngineState::STOP);
+    }
 #ifdef DMSFWK_VPE_ENABLE
     if (colorSpaceConverter_) {
         HILOGI("Stop VPE enter");
@@ -372,10 +381,6 @@ int32_t AVSenderEngine::Stop()
     }
     HILOGI("VPE Stop done");
 #endif
-    ret = pipeline_->Stop();
-    if (ret == Status::OK) {
-        ChangeState(EngineState::STOP);
-    }
     if (videoEncoderFilter_) {
         pipeline_->RemoveHeadFilter(videoEncoderFilter_);
     }

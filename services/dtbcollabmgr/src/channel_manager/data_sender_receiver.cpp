@@ -30,6 +30,7 @@ namespace DistributedCollab {
 namespace {
     static constexpr uint16_t PROTOCOL_VERSION = 1;
     static const std::string TAG = "DSchedCollabDataSenderReceiver";
+
 #define GET_SOFTBUS_SESSION_OPTION(socketId, value, valueSize)                                            \
 do {                                                                                                  \
     int32_t ret = GetSessionOption(socketId, SESSION_OPTION_MAX_SENDBYTES_SIZE, &(value), valueSize); \
@@ -101,12 +102,14 @@ int32_t DataSenderReceiver::SendStreamData(const std::shared_ptr<AVTransStreamDa
     char* jsonString = cJSON_PrintUnformatted(extInfo);
     if (jsonString == nullptr) {
         HILOGE("Failed to generate JSON string.");
+        cJSON_Delete(extInfo);
         return ERR_JSON_GENERATION_FAILED;
     }
     const StreamData ext = {
         .buf = jsonString,
         .bufLen = strlen(jsonString)
     };
+    HILOGI("index: %{public}u", sendData->GetStreamDataExt().index_);
     const StreamFrameInfo info = {
         .frameType = 0,
         .timeStamp = GetNowTimeStampUs(),
@@ -203,7 +206,6 @@ int32_t DataSenderReceiver::SendUnpackData(const std::shared_ptr<AVTransDataBuff
         packetLen,
         payloadLen,
         subSeq);
-
     int32_t ret = DoSendPacket(headerPara, current, payloadLen);
     if (ret != ERR_OK) {
         return ret;
@@ -212,14 +214,17 @@ int32_t DataSenderReceiver::SendUnpackData(const std::shared_ptr<AVTransDataBuff
     while (current < dataEnd) {
         GET_SOFTBUS_SESSION_OPTION(socketId_, maxSendSize, static_cast<uint32_t>(sizeof(maxSendSize)));
         headerPara.packetLen_ = maxSendSize;
-        headerPara.payloadLen_ = maxSendSize - SessionDataHeader::HEADER_LEN;
-        headerPara.fragFlag_ = dataEnd - current > payloadLen ? FRAG_TYPE::FRAG_MID : FRAG_TYPE::FRAG_END;
+        uint32_t remaining = dataEnd - current;
+        uint32_t maxPayloadLen = maxSendSize - SessionDataHeader::HEADER_LEN;
+        uint32_t currentPayloadLen = std::min(static_cast<uint32_t>(maxPayloadLen), remaining);
+        headerPara.payloadLen_ = currentPayloadLen;
+        headerPara.fragFlag_ = remaining > currentPayloadLen ? FRAG_TYPE::FRAG_MID : FRAG_TYPE::FRAG_END;
         headerPara.subSeq_++;
-        ret = DoSendPacket(headerPara, current, payloadLen);
+        ret = DoSendPacket(headerPara, current, currentPayloadLen);
         if (ret != ERR_OK) {
             return ret;
         }
-        current += payloadLen;
+        current += currentPayloadLen;
     }
     HILOGI("finish send all bytes by packet");
     return ERR_OK;
@@ -421,8 +426,33 @@ int32_t DataSenderReceiver::ProcessEndPacketRecv(const uint8_t* data,
 int32_t DataSenderReceiver::WriteRecvBytesDataToBuffer(const uint8_t* data,
     const uint32_t dataLen, const SessionDataHeader& headerPara)
 {
+    if (headerPara.packetLen_ > dataLen) {
+        HILOGE("packetLen exceeds dataLen: %{public}u > %{public}u",
+            headerPara.packetLen_, dataLen);
+        return INVALID_SESSION_HEADER_PACKET_LEN;
+    }
+
+    if (headerPara.payloadLen_ > headerPara.packetLen_) {
+        HILOGE("payloadLen exceeds packetLen: %{public}u > %{public}u",
+            headerPara.payloadLen_, headerPara.packetLen_);
+        return INVALID_SESSION_HEADER_PAYLOAD_LEN;
+    }
+
+    uint32_t dataOffset = headerPara.packetLen_ - headerPara.payloadLen_;
+    if (dataOffset > dataLen) {
+        HILOGE("dataOffset exceeds dataLen: %{public}u > %{public}u",
+            dataOffset, dataLen);
+        return INVALID_SESSION_HEADER_DATA_OFFSET;
+    }
+
+    if (dataOffset + headerPara.payloadLen_ > dataLen) {
+        HILOGE("payload exceeds buffer range: offset=%{public}u, len=%{public}u, max=%{public}u",
+            dataOffset, headerPara.payloadLen_, dataLen);
+        return INVALID_SESSION_HEADER_DATA_RANGE;
+    }
+
     uint8_t* header = const_cast<uint8_t*>(data);
-    uint8_t* dataHeader = header + (headerPara.packetLen_ - headerPara.payloadLen_);
+    uint8_t* dataHeader = header + dataOffset;
     if (packBuffer_ == nullptr) {
         packBuffer_ = std::make_unique<AVTransDataBuffer>(headerPara.totalLen_);
         currentPos = packBuffer_->Data();

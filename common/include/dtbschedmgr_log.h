@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -79,12 +79,32 @@ namespace DistributedSchedule {
         }                                                       \
     } while (0)
 
-#define CHECK_MDM_CONTROL(object)                               \
-    do {                                                        \
-        if ((object) == true) {                                 \
-            HILOGE("Current user is under MDM control.");       \
-            return ERR_CAPABILITY_NOT_SUPPORT;                  \
-        }                                                       \
+enum ServiceType {
+    COLLABORATION_SERVICE = 0,
+};
+
+#define CHECK_MDM_CONTROL_BY_BUNDLENAME(bundleName, serviceType)    \
+    do {                                                            \
+        if (DmsKvSyncE2E::GetInstance()->IsMDMControl()) {         \
+            int32_t accountId = DmsKvSyncE2E::GetInstance()->GetActiveAccountId(); \
+            if (DmsKvSyncE2E::GetInstance()->IsMDMControlWithExemption(bundleName, serviceType, accountId)) { \
+                HILOGE("Current user is under MDM control and not exempted."); \
+                return ERR_CAPABILITY_NOT_SUPPORT;                  \
+            }                                                       \
+        }                                                           \
+    } while (0)
+
+#define CHECK_MDM_CONTROL_BY_TOKEN(accessToken, specifyTokenId, serviceType) \
+    do {                                                                    \
+        if (DmsKvSyncE2E::GetInstance()->IsMDMControl()) {                 \
+            std::string bundleName =                                      \
+                DistributedSchedService::GetInstance().GetBundleNameFromToken(accessToken, specifyTokenId); \
+            int32_t accountId = DmsKvSyncE2E::GetInstance()->GetActiveAccountId(); \
+            if (DmsKvSyncE2E::GetInstance()->IsMDMControlWithExemption(bundleName, serviceType, accountId)) { \
+                HILOGE("Current user is under MDM control and not exempted."); \
+                return ERR_CAPABILITY_NOT_SUPPORT;                          \
+            }                                                               \
+        }                                                                   \
     } while (0)
 
 enum {
@@ -137,6 +157,14 @@ enum DmsInterfaceSdkErr {
      * the remote device is idle.
      */
     ERR_BIND_REMOTE_IN_BUSY_LINK = 16300509,
+    /**
+     * Result(16300510) throw to js for load dms system ability timeout.
+     */
+    ERR_DMS_LOAD_SA_TIMEOUT = 16300510,
+    /**
+     * Result(16300511) throw to js for load dms system ability failed.
+     */
+    ERR_DMS_LOAD_SA_FAILED = 16300511,
 };
 
 enum {

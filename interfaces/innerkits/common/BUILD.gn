@@ -43,9 +43,12 @@ config("dmsfwk_idl_config") {
 }
 
 ohos_source_set("dmsfwk_idl_source") {
+  branch_protector_ret = "pac_ret"
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
   }
   public_configs = [ ":dmsfwk_idl_config" ]
@@ -66,9 +69,12 @@ ohos_source_set("dmsfwk_idl_source") {
 }
 
 ohos_source_set("dmsfwk_idl_head") {
+  branch_protector_ret = "pac_ret"
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
   }
   public_configs = [ ":dmsfwk_idl_config" ]
@@ -92,6 +98,7 @@ ohos_shared_library("common_sdk") {
     boundary_sanitize = true
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
     integer_overflow = true
     ubsan = true
@@ -112,6 +119,8 @@ ohos_shared_library("common_sdk") {
     "-Wl,-z,relro",
     "-Wl,-z,now",
   ]
+
+  cflags_cc = [ "-Oz" ]
 
   deps = [
     ":dmsfwk_idl_source",

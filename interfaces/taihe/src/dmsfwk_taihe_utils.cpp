@@ -287,7 +287,8 @@ StreamParams StreamParamAdapter::ConvertFromTaihe(const abilityConnectionManager
     }
     if (streamParam.colorSpaceConversionTarget.has_value()) {
         auto colorSpace = streamParam.colorSpaceConversionTarget.value();
-        auto env = taihe::get_env();
+        taihe::env_guard guard;
+        ani_env *env = guard.get_env();
         if (env == nullptr) {
             HILOGE("get env failed!");
             return result;
@@ -378,15 +379,21 @@ abilityConnectionManagerTaihe::EventCallbackInfo EventCallbackInfoAdapter::Conve
             return abilityConnectionManagerTaihe::EventCallbackInfo{};
         }
     }
-    auto pixelMapObj = OHOS::Media::PixelMapTaiheAni::CreateEtsPixelMap(taihe::get_env(), eventCallbackInfo.image);
-    auto pixelMapPtr = reinterpret_cast<uintptr_t>(pixelMapObj);
+    taihe::optional<uintptr_t> image;
+    if (eventCallbackInfo.image != nullptr) {
+        taihe::env_guard guard;
+        ani_env *env = guard.get_env();
+        auto pixelMapObj = OHOS::Media::PixelMapTaiheAni::CreateEtsPixelMap(env, eventCallbackInfo.image);
+        auto pixelMapPtr = reinterpret_cast<uintptr_t>(pixelMapObj);
+        image = taihe::optional<uintptr_t>(std::in_place_t{}, pixelMapPtr);
+    }
     abilityConnectionManagerTaihe::EventCallbackInfo result = {
         .sessionId = eventCallbackInfo.sessionId,
         .reason = taihe::optional<abilityConnectionManagerTaihe::DisconnectReason>(
             std::in_place_t{}, disconnectReason),
         .msg = taihe::optional<taihe::string>(std::in_place_t{}, eventCallbackInfo.msg),
         .data = taihe::optional<taihe::array<uint8_t>>(std::in_place_t{}, data),
-        .image = taihe::optional<uintptr_t>(std::in_place_t{}, pixelMapPtr)
+        .image = image
     };
     return result;
 }
@@ -424,8 +431,11 @@ TaiheAbilityConnectionSessionListener::~TaiheAbilityConnectionSessionListener()
         HILOGE("Failed to register, env is nullptr");
         return;
     }
-    if (env_->GlobalReference_Delete(callbackRef_) != ANI_OK) {
-        HILOGE("GlobalReference_Delete failed!");
+    if (callbackRef_ != nullptr) {
+        if (env_->GlobalReference_Delete(callbackRef_) != ANI_OK) {
+            HILOGE("GlobalReference_Delete failed!");
+        }
+        callbackRef_ = nullptr;
     }
 }
 

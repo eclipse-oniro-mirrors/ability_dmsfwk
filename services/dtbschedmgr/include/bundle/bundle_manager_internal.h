@@ -23,8 +23,6 @@
 
 #include "bundlemgr/bundle_mgr_interface.h"
 #include "bundlemgr/bundle_mgr_proxy.h"
-#include "distributed_bms_interface.h"
-#include "distributed_bms_proxy.h"
 #include "mission/distributed_bm_storage.h"
 #include "mission/distributed_bundle_info.h"
 #include "single_instance.h"
@@ -37,6 +35,8 @@ class BundleManagerInternal {
 public:
     static bool GetCallerAppIdFromBms(int32_t callingUid, std::string& appId);
     static bool GetCallerAppIdFromBms(const std::string& bundleName, std::string& appId);
+    static bool GetAppIdAndAppIdentifierFromBms(const std::string& bundleName, std::string& appId,
+        std::string& appIdentifier);
     static bool GetSpecifyBundleNameFromBms(int32_t callingUid, std::string& bundleName);
     static bool GetBundleNameListFromBms(int32_t callingUid, std::vector<std::string>& bundleNameList);
     static bool GetBundleNameListFromBms(int32_t callingUid, std::vector<std::u16string>& u16BundleNameList);
@@ -58,7 +58,6 @@ public:
     static int32_t CheckRemoteBundleInfoForContinuation(const std::string& dstDeviceId,
         const std::string& bundleName, AppExecFwk::DistributedBundleInfo& remoteBundleInfo);
     static sptr<AppExecFwk::IBundleMgr> GetBundleManager();
-    static sptr<AppExecFwk::IDistributedBms> GetDistributedBundleManager();
     static int32_t GetUidFromBms(const std::string& bundleName);
     static bool CheckIfRemoteCanInstall(const AAFwk::Want& want, int32_t missionId);
     static int32_t GetBundleNameId(const std::string& bundleName, uint16_t& bundleNameId);
@@ -73,7 +72,7 @@ public:
         const int32_t userId, AppExecFwk::ApplicationInfo &appInfo);
     static ErrCode QueryOsAccount(int32_t& activeAccountId);
     static bool GetSrcAppIdentifierVec(std::string appServiceCapabilities,
-        std::vector<std::string>& srcAppIdentifierVec);
+        std::vector<std::string>& srcAppIdentifierVec, const std::string& bundleName);
 private:
     static std::vector<std::string> SplitString(const std::string& s, char delimiter);
 public:

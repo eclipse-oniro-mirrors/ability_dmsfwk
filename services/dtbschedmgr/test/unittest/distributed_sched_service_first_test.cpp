@@ -77,6 +77,7 @@ namespace {
     const string DMS_VERSION_ID = "dmsVersion";
     constexpr int32_t SLEEP_TIME = 1000;
     constexpr int32_t WEARLINK_UID = 7259;
+    constexpr int32_t TEST_WINDOW_MANAGER_SERVICE_ID = 4606;
 }
 
 void SetNativeToken()
@@ -1758,7 +1759,7 @@ HWTEST_F(DistributedSchedServiceFirstTest, ReleaseAbilityFromRemote_002, TestSiz
  */
 HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test01, TestSize.Level1)
 {
-    DExtSourceInfo sourceInfo("device123", "network123", "testBundle", "testModule", "testAbility");
+    DExtSourceInfo sourceInfo("device123", "network123", "", "testBundle", "testModule", "testAbility");
     DExtSinkInfo sinkInfo(1001, 1234, "testBundle", "testModule", "testAbility", "testService");
     DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "validToken", "delegatee");
     DExtConnectResultInfo resultInfo;
@@ -1777,7 +1778,7 @@ HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test01, T
  */
 HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test02, TestSize.Level1)
 {
-    DExtSourceInfo sourceInfo("", "", "", "", "");
+    DExtSourceInfo sourceInfo("", "", "", "", "", "");
     DExtSinkInfo sinkInfo(0, 0, "", "", "", "");
     DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "validToken", "delegatee");
     DExtConnectResultInfo resultInfo;
@@ -1797,7 +1798,7 @@ HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test02, T
 HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test03, TestSize.Level1)
 {
     SetNativeToken();
-    DExtSourceInfo sourceInfo("device123", "network123", "testBundle", "testModule", "testAbility");
+    DExtSourceInfo sourceInfo("device123", "network123", "", "testBundle", "testModule", "testAbility");
     DExtSinkInfo sinkInfo(-1, 1234, "testBundle", "testModule", "testAbility", "testService");
     DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "validToken", "delegatee");
     DExtConnectResultInfo resultInfo;
@@ -1817,7 +1818,7 @@ HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test03, T
 HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test04, TestSize.Level1)
 {
     SetNativeToken();
-    DExtSourceInfo sourceInfo("device123", "network123", "testBundle", "testModule", "testAbility");
+    DExtSourceInfo sourceInfo("device123", "network123", "", "testBundle", "testModule", "testAbility");
     DExtSinkInfo sinkInfo(100, 0, "com.it.welink", "dms", "AttendanceDistributedAbility", "WeLink");
     DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "ohos.permission.dms_extension", "delegatee");
     DExtConnectResultInfo resultInfo;
@@ -1828,6 +1829,67 @@ HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test04, T
     EXPECT_EQ(resultInfo.result, DExtConnectResult::FAILED);
 
     DTEST_LOG << "DistributedSchedServiceFirstTest ConnectDExtensionFromRemote_Test04 end" << std::endl;
+}
+
+/**
+ * @tc.name  : ConnectDExtensionFromRemote_Test05
+ * @tc.number: ConnectDExtensionFromRemote_005
+ * @tc.desc  : Test ConnectDExtensionFromRemote function when check permission failed.
+ */
+HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test05, TestSize.Level1)
+{
+    DExtSourceInfo sourceInfo("device123", "", "deviceName1", "testBundle", "testModule", "testAbility");
+    DExtSinkInfo sinkInfo(100, 1234, "testBundle", "testModule", "testAbility", "testService");
+    DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "validToken", "delegatee");
+    DExtConnectResultInfo resultInfo;
+    setuid(9999);
+    
+    int32_t result = DistributedSchedService::GetInstance().ConnectDExtensionFromRemote(connectInfo, resultInfo);
+    EXPECT_EQ(result, DMS_PERMISSION_DENIED);
+    EXPECT_EQ(resultInfo.result, DExtConnectResult::PERMISSION_DENIED);
+
+    DTEST_LOG << "DistributedSchedServiceFirstTest ConnectDExtensionFromRemote_Test05 end" << std::endl;
+}
+
+/**
+ * @tc.name  : ConnectDExtensionFromRemote_Test06
+ * @tc.number: ConnectDExtensionFromRemote_006
+ * @tc.desc  : Test ConnectDExtensionFromRemote function when user is not foreground.
+ */
+HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test06, TestSize.Level1)
+{
+    SetNativeToken();
+    DExtSourceInfo sourceInfo("device123", "", "deviceName1", "testBundle", "testModule", "testAbility");
+    DExtSinkInfo sinkInfo(-1, 1234, "testBundle", "testModule", "testAbility", "testService");
+    DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "validToken", "delegatee");
+    DExtConnectResultInfo resultInfo;
+
+    int32_t result = DistributedSchedService::GetInstance().ConnectDExtensionFromRemote(connectInfo, resultInfo);
+    EXPECT_EQ(result, DMS_NOT_FOREGROUND_USER);
+    EXPECT_EQ(resultInfo.result, DExtConnectResult::FAILED);
+
+    DTEST_LOG << "DistributedSchedServiceFirstTest ConnectDExtensionFromRemote_Test06 end" << std::endl;
+}
+
+/**
+ * @tc.name  : ConnectDExtensionFromRemote_Test07
+ * @tc.number: ConnectDExtensionFromRemote_007
+ * @tc.desc  : Test ConnectDExtensionFromRemote function when ConnectDExtAbility failed.
+ */
+HWTEST_F(DistributedSchedServiceFirstTest, ConnectDExtensionFromRemote_Test07, TestSize.Level1)
+{
+    SetNativeToken();
+    DExtSourceInfo sourceInfo("device123", "", "deviceName1", "testBundle", "testModule", "testAbility");
+    DExtSinkInfo sinkInfo(100, 0, "com.it.welink", "dms", "AttendanceDistributedAbility", "WeLink");
+    DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "ohos.permission.dms_extension", "delegatee");
+    DExtConnectResultInfo resultInfo;
+
+    EXPECT_CALL(*svcDConnMock, ConnectDExtAbility(_, _, _, _, _)).WillOnce(Return(INVALID_PARAMETERS_ERR));
+    int32_t result = DistributedSchedService::GetInstance().ConnectDExtensionFromRemote(connectInfo, resultInfo);
+    EXPECT_EQ(result, INVALID_PARAMETERS_ERR);
+    EXPECT_EQ(resultInfo.result, DExtConnectResult::FAILED);
+
+    DTEST_LOG << "DistributedSchedServiceFirstTest ConnectDExtensionFromRemote_Test07 end" << std::endl;
 }
 
 /**
@@ -1852,6 +1914,70 @@ HWTEST_F(DistributedSchedServiceFirstTest, OnIdleTest_001, TestSize.Level1)
         Return(1)));
     ret = DistributedSchedService::GetInstance().OnIdle(idleReason);
     EXPECT_EQ(ret, -1);
+}
+
+/**
+ * @tc.name  : OnAddSystemAbility_RegisterMissionListenerSuccess
+ * @tc.number: OnAddSystemAbility_001
+ * @tc.desc  : Test OnAddSystemAbility when RegisterMissionListener succeeds on first attempt.
+ */
+HWTEST_F(DistributedSchedServiceFirstTest, OnAddSystemAbility_RegisterMissionListenerSuccess, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedServiceFirstTest "
+              << "OnAddSystemAbility_RegisterMissionListenerSuccess begin" << std::endl;
+    int32_t systemAbilityId = TEST_WINDOW_MANAGER_SERVICE_ID;
+    std::string deviceId = "testDeviceId";
+
+    EXPECT_CALL(*clientMock_, Connect()).WillOnce(Return(ERR_OK));
+    EXPECT_CALL(*clientMock_, RegisterMissionListener(_)).WillOnce(Return(ERR_OK));
+
+    DistributedSchedService::GetInstance().OnAddSystemAbility(systemAbilityId, deviceId);
+    DTEST_LOG << "DistributedSchedServiceFirstTest "
+              << "OnAddSystemAbility_RegisterMissionListenerSuccess end" << std::endl;
+}
+
+/**
+ * @tc.name  : OnAddSystemAbility_RegisterMissionListenerRetrySuccess
+ * @tc.number: OnAddSystemAbility_002
+ * @tc.desc  : Test OnAddSystemAbility when RegisterMissionListener succeeds after retry.
+ */
+HWTEST_F(DistributedSchedServiceFirstTest, OnAddSystemAbility_RegisterMissionListenerRetrySuccess, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedSchedServiceFirstTest "
+              << "OnAddSystemAbility_RegisterMissionListenerRetrySuccess begin" << std::endl;
+    int32_t systemAbilityId = TEST_WINDOW_MANAGER_SERVICE_ID;
+    std::string deviceId = "testDeviceId";
+
+    EXPECT_CALL(*clientMock_, Connect()).WillRepeatedly(Return(ERR_OK));
+    EXPECT_CALL(*clientMock_, RegisterMissionListener(_))
+        .WillOnce(Return(ERR_INVALID_OPERATION))
+        .WillOnce(Return(ERR_OK));
+
+    DistributedSchedService::GetInstance().OnAddSystemAbility(systemAbilityId, deviceId);
+    DTEST_LOG << "DistributedSchedServiceFirstTest "
+              << "OnAddSystemAbility_RegisterMissionListenerRetrySuccess end" << std::endl;
+}
+
+/**
+ * @tc.name  : OnAddSystemAbility_RegisterMissionListenerRetryFailed
+ * @tc.number: OnAddSystemAbility_003
+ * @tc.desc  : Test OnAddSystemAbility when RegisterMissionListener fails after all retries.
+ */
+HWTEST_F(DistributedSchedServiceFirstTest, OnAddSystemAbility_RegisterMissionListenerRetryFailed, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedSchedServiceFirstTest "
+              << "OnAddSystemAbility_RegisterMissionListenerRetryFailed begin" << std::endl;
+    int32_t systemAbilityId = TEST_WINDOW_MANAGER_SERVICE_ID;
+    std::string deviceId = "testDeviceId";
+
+    EXPECT_CALL(*clientMock_, Connect()).WillRepeatedly(Return(ERR_OK));
+    EXPECT_CALL(*clientMock_, RegisterMissionListener(_))
+        .Times(3)
+        .WillRepeatedly(Return(ERR_INVALID_OPERATION));
+
+    DistributedSchedService::GetInstance().OnAddSystemAbility(systemAbilityId, deviceId);
+    DTEST_LOG << "DistributedSchedServiceFirstTest "
+              << "OnAddSystemAbility_RegisterMissionListenerRetryFailed end" << std::endl;
 }
 }
 }

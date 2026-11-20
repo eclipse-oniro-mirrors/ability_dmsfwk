@@ -79,6 +79,7 @@ public:
         int32_t result, const std::string& bundleName);
     void DmsPutBatch(const std::vector<DmsBundleInfo> &dmsBundleInfos);
     bool UpdatePublicRecords(const std::string &localUdid);
+    bool GetDistributedBundleInfo(const std::string &bundleName, DmsBundleInfo &distributeBundleInfo);
 
 private:
     std::string DeviceAndNameToKey(const std::string &udid, const std::string &bundleName) const;
@@ -108,6 +109,8 @@ private:
     bool GetLastBundleNameId(uint16_t &bundleNameId);
     bool UpdateDistributedDataInternal(OHOS::sptr<OHOS::AppExecFwk::IBundleMgr>& bundleMgr,
         std::vector<AppExecFwk::BundleInfo>& bundleInfos, std::vector<std::string>& bundleNames);
+    void GetDmsAbilityInfos(DmsBundleInfo& distributedBundleInfo,
+        const AppExecFwk::HapModuleInfo& hapModuleInfo, uint8_t& pos);
 
 private:
     static std::mutex mutex_;

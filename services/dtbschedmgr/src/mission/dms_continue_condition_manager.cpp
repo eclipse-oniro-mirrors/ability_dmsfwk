@@ -16,11 +16,15 @@
 #include "mission/dms_continue_condition_manager.h"
 
 #include "ability_manager_client.h"
+#include "common_event_manager.h"
+#include "common_event_support.h"
 #include "datashare_manager.h"
 #include "dtbschedmgr_log.h"
 #include "mission_info.h"
 #include "mission/bluetooth_state_adapter.h"
+#include "softbus_adapter/allconnectmgr/dsched_all_connect_manager.h"
 #include "mission/dsched_sync_e2e.h"
+#include "mission/param/param_common_event.h"
 #include "mission/wifi_state_adapter.h"
 #include "multi_user_manager.h"
 
@@ -31,6 +35,9 @@ namespace {
 const std::string TAG = "DmsContinueConditionMgr";
 constexpr int32_t GET_MAX_MISSIONS = 50;
 constexpr int32_t CONDITION_INVALID_MISSION_ID = -1;
+constexpr int32_t VIRTUAL_SCREEN_ID_THRESHOLD = 1000;
+const std::string SUPER_LAUNCHER_SERVICE_NAME = "SuperLauncher";
+const std::string SUPER_LAUNCHER_DUAL_SERVICE_NAME = "SuperLauncher-Dual";
 }
 
 IMPLEMENT_SINGLE_INSTANCE(DmsContinueConditionMgr);
@@ -44,6 +51,7 @@ void DmsContinueConditionMgr::Init()
 
 void DmsContinueConditionMgr::UnInit()
 {
+    OHOS::Singleton<ParamCommonEvent>::GetInstance().UnSubscriberEvent();
     std::lock_guard<std::mutex> missionlock(missionMutex_);
     missionMap_.clear();
 }
@@ -76,6 +84,8 @@ void DmsContinueConditionMgr::InitConditionFuncs()
 
 void DmsContinueConditionMgr::InitSystemCondition()
 {
+    OHOS::Singleton<ParamCommonEvent>::GetInstance().SubscriberEvent();
+    OHOS::Singleton<ParamCommonEvent>::GetInstance().UpdateBlacklist();
     isSwitchOn_ = DataShareManager::GetInstance().IsCurrentContinueSwitchOn();
     isWifiActive_ = WifiStateAdapter::GetInstance().IsWifiActive();
 #ifdef DMS_CHECK_BLUETOOTH
@@ -333,6 +343,19 @@ int32_t DmsContinueConditionMgr::OnMissionUnfocused(int32_t accountId, int32_t m
     return ERR_OK;
 }
 
+bool DmsContinueConditionMgr::CheckBlacklist(const MissionStatus& status)
+{
+    DmsBundleInfo distributedBundleInfo;
+    bool ret = DmsBmStorage::GetInstance()->GetDistributedBundleInfo(status.bundleName, distributedBundleInfo);
+    if (!ret) {
+        HILOGE("get bundle info failed");
+        return false;
+    }
+    HILOGI("CheckBlacklist, versionCode: %{public}d", distributedBundleInfo.versionCode);
+    return OHOS::Singleton<ParamCommonEvent>::GetInstance().CheckBlacklist(
+        status.bundleName, distributedBundleInfo.versionCode);
+}
+
 int32_t DmsContinueConditionMgr::OnMissionBackground(int32_t accountId, int32_t missionId)
 {
     HILOGI("accountId %{public}d, missionId %{public}d", accountId, missionId);
@@ -389,11 +412,50 @@ int32_t DmsContinueConditionMgr::OnMissionInactive(int32_t accountId, int32_t mi
     return ERR_OK;
 }
 
-bool DmsContinueConditionMgr::CheckSystemSendCondition()
+bool DmsContinueConditionMgr::CheckVirtualScreenScenario(const MissionStatus& status)
 {
-    HILOGI("switch: %{public}d, wifi: %{public}d, bt: %{public}d",
-        isSwitchOn_.load(), isWifiActive_.load(), isBtActive_.load());
+    auto abilityMgr = AAFwk::AbilityManagerClient::GetInstance();
+    if (abilityMgr == nullptr) {
+        HILOGE("abilityMgr is null");
+        return false;
+    }
 
+    AAFwk::MissionInfo missionInfo;
+    AAFwk::DisplayInfo displayInfo;
+    int32_t ret = abilityMgr->GetMissionInfo("", status.missionId, missionInfo, displayInfo);
+    if (ret != ERR_OK) {
+        HILOGE("get missionInfo failed, missionId: %{public}d, ret: %{public}d", status.missionId, ret);
+        return false;
+    }
+
+    HILOGI("Check virtual screen scenario, missionId: %{public}d, displayId: %{public}d",
+        status.missionId, displayInfo.id);
+
+    if (displayInfo.id >= VIRTUAL_SCREEN_ID_THRESHOLD) {
+        HILOGI("Virtual screen detected (displayId: %{public}d), check service name list", displayInfo.id);
+
+        std::vector<std::string> serviceNameList =
+            DSchedAllConnectManager::GetInstance().QueryAllServiceStateContext();
+
+        for (const auto& serviceName : serviceNameList) {
+            if (serviceName == SUPER_LAUNCHER_SERVICE_NAME || serviceName == SUPER_LAUNCHER_DUAL_SERVICE_NAME) {
+                HILOGI("Service name matched: %{public}s, block broadcast", serviceName.c_str());
+                return true;
+            }
+        }
+
+        HILOGI("No matching service name found, allow broadcast");
+    }
+
+    return false;
+}
+
+bool DmsContinueConditionMgr::CheckSystemSendCondition(const MissionStatus& status)
+{
+    HILOGI("switch: %{public}d, wifi: %{public}d, bt: %{public}d, bundleName: %{public}s",
+        isSwitchOn_.load(), isWifiActive_.load(), isBtActive_.load(), status.bundleName.c_str());
+
+    isOnBlacklist_ = CheckBlacklist(status);
     std::string reason = "";
     do {
         if (!isSwitchOn_) {
@@ -412,6 +474,14 @@ bool DmsContinueConditionMgr::CheckSystemSendCondition()
             break;
         }
 #endif
+        if (isOnBlacklist_) {
+            reason = "APP_IS_ON_THE_CONTROLLIST";
+            break;
+        }
+        if (CheckVirtualScreenScenario(status)) {
+            reason = "VIRTUAL_SCREEN_SCENARIO";
+            break;
+        }
         HILOGI("PASS");
         return true;
     } while (0);
@@ -428,7 +498,6 @@ bool DmsContinueConditionMgr::CheckMissionSendCondition(const MissionStatus& sta
         HILOGE("invalid system status");
         return false;
     }
-
     auto memberFunc = iterFunc->second;
     return (this->*memberFunc)(status);
 }
@@ -735,6 +804,7 @@ std::string DmsContinueConditionMgr::TypeEnumToString(MissionEventType type)
 
 MissionStatus DmsContinueConditionMgr::GetLastContinuableMissionStatus()
 {
+    std::lock_guard<std::mutex> missionlock(missionMutex_);
     return lastContinuableMissionStatus_;
 }
 } // namespace DistributedSchedule

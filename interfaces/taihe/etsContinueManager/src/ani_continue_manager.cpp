@@ -20,6 +20,9 @@
 #include "ani_continue_client.h"
 #include "ani_base_context.h"
 #include "ohos.app.ability.continueManager.ContinueResultInfo.ani.1.hpp"
+#include "event_handler.h"
+#include "taihe/runtime.hpp"
+#include "taihe/platform/ani.hpp"
 
 namespace OHOS {
 namespace DistributedSchedule {
@@ -31,6 +34,52 @@ namespace {
     const std::string CODE_KEY_NAME = "code";
     const std::string ERR_DMS_WORK_ABNORMALLY_MSG = "the system ability work abnormally.";
     const int32_t SUCCESS = 0;
+}
+
+void AniContinueManager::ReleaseOldCallbackRef(ani_ref oldCallbackRef)
+{
+    if (oldCallbackRef == nullptr) {
+        return;
+    }
+
+    auto cleanupTask = [oldCallbackRef]() {
+        ani_env *innerEnv = taihe::get_env();
+        if (innerEnv == nullptr) {
+            HILOGE("Env is null when deleting old callback ref");
+            return;
+        }
+        if (innerEnv->GlobalReference_Delete(oldCallbackRef) != ANI_OK) {
+            HILOGE("Failed to delete old callback global reference");
+        }
+    };
+
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(
+        AppExecFwk::EventRunner::GetMainEventRunner());
+    if (handler != nullptr) {
+        handler->PostTask(cleanupTask, "AniContinueManager::ReleaseOldCallback", 0,
+            AppExecFwk::EventQueue::Priority::VIP);
+    } else {
+        HILOGE("Failed to get main handler for callback cleanup");
+    }
+}
+
+void AniContinueManager::UpdateCallbackStub(const std::string &key,
+    sptr<DistributedSchedule::AniContinuationStateManagerStub> &stub)
+{
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    auto cacheStubEntry = callbackStubs_.find(key);
+    if (cacheStubEntry == callbackStubs_.end() || cacheStubEntry->second == nullptr) {
+        callbackStubs_[key] = stub;
+        return;
+    }
+
+    ani_ref oldCallbackRef;
+    {
+        std::lock_guard<std::recursive_mutex> stubLock(cacheStubEntry->second->stubMutex_);
+        oldCallbackRef = cacheStubEntry->second->callbackData_.callbackRef;
+        cacheStubEntry->second->callbackData_.callbackRef = stub->callbackData_.callbackRef;
+    }
+    ReleaseOldCallbackRef(oldCallbackRef);
 }
 
 int32_t AniContinueManager::OnContinueStateCallback(uintptr_t context, uintptr_t opq)
@@ -45,19 +94,7 @@ int32_t AniContinueManager::OnContinueStateCallback(uintptr_t context, uintptr_t
 
     std::string key = std::to_string(stub->callbackData_.missionId) + stub->callbackData_.bundleName +
         stub->callbackData_.moduleName + stub->callbackData_.abilityName;
-    {
-        std::lock_guard<std::recursive_mutex> lock(mutex_);
-        auto cacheStubEntry = callbackStubs_.find(key);
-        if (cacheStubEntry == callbackStubs_.end() || cacheStubEntry->second == nullptr) {
-            callbackStubs_[key] = stub;
-        } else {
-            ani_ref oldCallbackRef = callbackStubs_[key]->callbackData_.callbackRef;
-            if (oldCallbackRef != nullptr) {
-                stub->callbackData_.env.GlobalReference_Delete(oldCallbackRef);
-            }
-            callbackStubs_[key]->callbackData_.callbackRef = stub->callbackData_.callbackRef;
-        }
-    }
+    UpdateCallbackStub(key, stub);
 
     AniContinuationStateClient client;
     int32_t result = client.RegisterContinueStateCallback(stub);
@@ -109,7 +146,8 @@ int32_t AniContinueManager::OffContinueStateCallback(uintptr_t context, ::taihe:
     if (stub->callbackData_.callbackRef != nullptr) {
         std::vector<ani_ref> args;
 
-        ani_env *env = taihe::get_env();
+        taihe::env_guard guard;
+        ani_env *env = guard.get_env();
         if (env == nullptr) {
             HILOGE("env is nullptr!!!");
             return ERR_DMS_WORK_ABNORMALLY;
@@ -124,6 +162,9 @@ int32_t AniContinueManager::OffContinueStateCallback(uintptr_t context, ::taihe:
             .resultInfo = taihe::optional<taihe::string>(std::in_place_t{}, "")
         };
         ani_object param = taihe::into_ani<ohos::app::ability::continueManager::ContinueResultInfo>(env, info);
+        ani_ref undefNull = nullptr;
+        env->GetNull(&undefNull);
+        args.push_back(undefNull);
         args.push_back(reinterpret_cast<ani_ref>(param));
         ani_fn_object onFn = reinterpret_cast<ani_fn_object>(stub->callbackData_.callbackRef);
         ani_ref result;
@@ -160,7 +201,6 @@ sptr<AniContinuationStateManagerStub> AniContinueManager::CreateStub(uintptr_t c
         return nullptr;
     }
     AniContinuationStateManagerStub::StateCallbackData callbackData;
-    callbackData.env = *env;
     callbackData.bundleName = abilityInfo->bundleName;
     callbackData.moduleName = abilityInfo->moduleName;
     callbackData.abilityName = abilityInfo->name;
@@ -170,8 +210,8 @@ sptr<AniContinuationStateManagerStub> AniContinueManager::CreateStub(uintptr_t c
         ani_object funObject = reinterpret_cast<ani_object>(opq);
         ani_status status = env->GlobalReference_Create(funObject, &callbackRef);
         if (status != ANI_OK) {
-            HILOGE("create callback object failed, status = %{public}d", status);
-            callbackRef = nullptr;
+            HILOGE("create callback object failed, abort registration, status = %{public}d", status);
+            return nullptr;
         }
         callbackData.callbackRef = callbackRef;
     }

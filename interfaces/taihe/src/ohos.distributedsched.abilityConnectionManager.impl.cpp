@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -28,6 +28,7 @@
 #include "ui_extension_context.h"
 
 using namespace OHOS::DistributedCollab;
+using namespace ohos::distributedsched;
 
 namespace {
 constexpr int32_t IMAGE_COMPRESSION_QUALITY = 30;
@@ -37,7 +38,9 @@ const std::string TAG = "AbilityConnectionManagerImpl";
 template<class T>
 void OnCommon(T f, uintptr_t opq, int32_t sessionId, std::string type)
 {
-    auto listener = std::make_shared<TaiheAbilityConnectionSessionListener>(taihe::get_env());
+    taihe::env_guard guard;
+    ani_env *env = guard.get_env();
+    auto listener = std::make_shared<TaiheAbilityConnectionSessionListener>(env);
     listener->SetCallback(f, opq);
     auto result = AbilityConnectionManager::GetInstance().RegisterEventCallback(sessionId, type, listener);
     if (result != OHOS::ERR_OK) {
@@ -136,7 +139,9 @@ std::shared_ptr<OHOS::AppExecFwk::AbilityInfo> GetAbilityInfoByContext(uintptr_t
         ThrowBusinessError(ERR_INVALID_PARAMETERS);
         return abilityInfo;
     }
-    auto contextPtr = OHOS::AbilityRuntime::GetStageModeContext(taihe::get_env(), contextObj);
+    taihe::env_guard guard;
+    ani_env *env = guard.get_env();
+    auto contextPtr = OHOS::AbilityRuntime::GetStageModeContext(env, contextObj);
     if (contextPtr == nullptr) {
         HILOGE("get stage mode context failed!");
         ThrowBusinessError(ERR_INVALID_PARAMETERS);
@@ -163,6 +168,12 @@ int32_t CreateAbilityConnectionSession(taihe::string_view serviceName, uintptr_t
     ohos::distributedsched::abilityConnectionManager::PeerInfo const& peerInfo,
     ohos::distributedsched::abilityConnectionManager::ConnectOptions const& connectOptions)
 {
+#ifdef DISABLE_DISTRIBUTEDSCHED_SERVICE
+    HILOGI("Distributed sched service disabled, returning CAPABILITY_NOT_SUPPORT_ERR.");
+    ThrowBusinessError(CAPABILITY_NOT_SUPPORT_ERR);
+    return CAPABILITY_NOT_SUPPORT_ERR;
+#endif
+
     int32_t sessionId = -1;
     std::string realServiceName(serviceName);
     PeerInfo realPeerInfo = PeerInfoAdapter::ConvertFromTaihe(peerInfo);
@@ -199,16 +210,17 @@ void DestroyAbilityConnectionSession(int32_t sessionId)
     }
 }
 
-taihe::optional<abilityConnectionManagerTaihe::PeerInfo> GetPeerInfoById(int32_t sessionId)
+abilityConnectionManager::PeerInfoOrNull GetPeerInfoById(int32_t sessionId)
 {
     PeerInfo peerInfo;
     auto ret = AbilityConnectionManager::GetInstance().getPeerInfoBySessionId(sessionId, peerInfo);
     if (ret != OHOS::ERR_OK) {
         HILOGE("get peerInfo failed!");
-        return taihe::optional<abilityConnectionManagerTaihe::PeerInfo>(nullptr);
+        return abilityConnectionManager::PeerInfoOrNull::make_nullData();
     }
     abilityConnectionManagerTaihe::PeerInfo taihePeerInfo = PeerInfoAdapter::ConvertToTaihe(peerInfo);
-    return taihe::optional<abilityConnectionManagerTaihe::PeerInfo>(std::in_place_t{}, taihePeerInfo);
+    return abilityConnectionManager::PeerInfoOrNull::make_peerInfo(
+        taihe::optional<abilityConnectionManagerTaihe::PeerInfo>(std::in_place_t{}, taihePeerInfo));
 }
 
 ohos::distributedsched::abilityConnectionManager::ConnectResult ConnectSync(int32_t sessionId)
@@ -216,10 +228,12 @@ ohos::distributedsched::abilityConnectionManager::ConnectResult ConnectSync(int3
     std::mutex lock;
     std::condition_variable condition;
     bool callbackExecuted = false;
+    ConnectErrorCode errCode = ConnectErrorCode::CONNECTED_SESSION_EXISTS;
     abilityConnectionManagerTaihe::ConnectResult taiheResult;
     AbilityConnectionManager::ConnectCallback connectCallback
-        = [&taiheResult, &lock, &condition, &callbackExecuted](ConnectResult result) mutable {
+        = [&errCode, &taiheResult, &lock, &condition, &callbackExecuted](ConnectResult result) mutable {
         HILOGI("called.");
+        errCode = result.errorCode;
         taiheResult = ConnectResultAdapter::ConvertToTaihe(result);
         std::unique_lock<std::mutex> locker(lock);
         callbackExecuted = true;
@@ -230,6 +244,10 @@ ohos::distributedsched::abilityConnectionManager::ConnectResult ConnectSync(int3
     condition.wait(locker, [&callbackExecuted] {
         return callbackExecuted;
     });
+    if (!taiheResult.isConnected && errCode == ConnectErrorCode::INVALID_SESSION_ID) {
+        HILOGE("Session id is invalid!");
+        ThrowBusinessError(ERR_INVALID_PARAMETERS);
+    }
     return taiheResult;
 }
 
@@ -302,7 +320,9 @@ void SendImageSync(int32_t sessionId, uintptr_t image, taihe::optional_view<int3
         ThrowBusinessError(ERR_INVALID_PARAMETERS);
         return;
     }
-    auto pixelMap = OHOS::Media::PixelMapTaiheAni::GetNativePixelMap(taihe::get_env(), pixelMapObj);
+    taihe::env_guard guard;
+    ani_env *env = guard.get_env();
+    auto pixelMap = OHOS::Media::PixelMapTaiheAni::GetNativePixelMap(env, pixelMapObj);
     if (pixelMap == nullptr) {
         HILOGE("Failed to unwrap image.");
         ThrowBusinessError(ERR_INVALID_PARAMETERS);

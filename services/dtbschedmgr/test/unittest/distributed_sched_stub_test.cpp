@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include "mock/mock_ipc_skeleton.h"
 #define private public
 #include "bundle/bundle_manager_internal.h"
 #include "distributed_sched_service.h"
@@ -45,6 +46,7 @@ const std::string DMS_VERSION_ID = "dmsVersion";
 const std::string DMS_UID_SPEC_BUNDLE_NAME = "dmsCallerUidBundleName";
 const std::string CMPT_PARAM_FREEINSTALL_BUNDLENAMES = "ohos.extra.param.key.allowedBundles";
 constexpr const char* FOUNDATION_PROCESS_NAME = "foundation";
+constexpr int32_t FOUNDATION_UID = 5523;
 constexpr int32_t MAX_WAIT_TIME = 5000;
 const char *PERMS[] = {
     "ohos.permission.DISTRIBUTED_DATASYNC"
@@ -54,6 +56,7 @@ const char *PERMS[] = {
 void DistributedSchedStubTest::SetUpTestCase()
 {
     DTEST_LOG << "DistributedSchedStubTest::SetUpTestCase" << std::endl;
+    IPCSkeleton::SetCallingUid(FOUNDATION_UID);
 }
 
 void DistributedSchedStubTest::TearDownTestCase()
@@ -1285,27 +1288,6 @@ HWTEST_F(DistributedSchedStubTest, StartSyncMissionsFromRemoteInner_001, TestSiz
 }
 
 /**
- * @tc.name: StartSyncMissionsFromRemoteInner_002
- * @tc.desc: check StartSyncMissionsFromRemoteInner
- * @tc.type: FUNC
- */
-HWTEST_F(DistributedSchedStubTest, StartSyncMissionsFromRemoteInner_002, TestSize.Level3)
-{
-    DTEST_LOG << "DistributedSchedStubTest StartSyncMissionsFromRemoteInner_002 begin" << std::endl;
-    DistributedSchedUtil::MockManageMissions();
-    MessageParcel data;
-    MessageParcel reply;
-    CallerInfo callerInfo;
-    CallerInfoMarshalling(callerInfo, data);
-
-    DistributedSchedMissionManager::GetInstance().Init();
-    int32_t result = DistributedSchedService::GetInstance().StartSyncMissionsFromRemoteInner(data, reply);
-    EXPECT_EQ(result, ERR_NONE);
-    WaitHandlerTaskDone(DistributedSchedMissionManager::GetInstance().missionHandler_);
-    DTEST_LOG << "DistributedSchedStubTest StartSyncMissionsFromRemoteInner_002 end" << std::endl;
-}
-
-/**
  * @tc.name: StopSyncRemoteMissionsInner_001
  * @tc.desc: check StopSyncRemoteMissionsInner
  * @tc.type: FUNC
@@ -1364,26 +1346,6 @@ HWTEST_F(DistributedSchedStubTest, StopSyncMissionsFromRemoteInner_001, TestSize
     int32_t result = DistributedSchedService::GetInstance().StopSyncMissionsFromRemoteInner(data, reply);
     EXPECT_EQ(result, ERR_FLATTEN_OBJECT);
     DTEST_LOG << "DistributedSchedStubTest StopSyncMissionsFromRemoteInner_001 end" << std::endl;
-}
-
-/**
- * @tc.name: StopSyncMissionsFromRemoteInner_002
- * @tc.desc: check StopSyncMissionsFromRemoteInner
- * @tc.type: FUNC
- */
-HWTEST_F(DistributedSchedStubTest, StopSyncMissionsFromRemoteInner_002, TestSize.Level3)
-{
-    DTEST_LOG << "DistributedSchedStubTest StopSyncMissionsFromRemoteInner_002 begin" << std::endl;
-    MessageParcel data;
-    MessageParcel reply;
-    CallerInfo callerInfo;
-    CallerInfoMarshalling(callerInfo, data);
-
-    DistributedSchedMissionManager::GetInstance().Init();
-    int32_t result = DistributedSchedService::GetInstance().StopSyncMissionsFromRemoteInner(data, reply);
-    EXPECT_NE(result, ERR_FLATTEN_OBJECT);
-    WaitHandlerTaskDone(DistributedSchedMissionManager::GetInstance().missionHandler_);
-    DTEST_LOG << "DistributedSchedStubTest StopSyncMissionsFromRemoteInner_002 end" << std::endl;
 }
 
 /**
@@ -2611,7 +2573,7 @@ HWTEST_F(DistributedSchedStubTest, ConnectDExtensionFromRemoteInner_002, TestSiz
     DTEST_LOG << "DistributedSchedStubTest ConnectDExtensionFromRemoteInner_002 begin" << std::endl;
     MessageParcel data;
     MessageParcel reply;
-    DExtSourceInfo sourceInfo("device123", "network123", "bundleName", "moduleName", "abilityName");
+    DExtSourceInfo sourceInfo("device123", "network123", "", "bundleName", "moduleName", "abilityName");
     DExtSinkInfo sinkInfo(-1, 1234, "bundleName", "moduleName", "abilityName", "serviceName"); // Invalid userId
     DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "validToken", "delegatee");
 
@@ -2620,6 +2582,27 @@ HWTEST_F(DistributedSchedStubTest, ConnectDExtensionFromRemoteInner_002, TestSiz
     EXPECT_EQ(result, DMS_PERMISSION_DENIED);
 
     DTEST_LOG << " DistributedSchedStubTest ConnectDExtensionFromRemoteInner_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ConnectDExtensionFromRemoteInner_003
+ * @tc.desc: check ConnectDExtensionFromRemoteInner
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedStubTest, ConnectDExtensionFromRemoteInner_003, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedStubTest ConnectDExtensionFromRemoteInner_002 begin" << std::endl;
+    MessageParcel data;
+    MessageParcel reply;
+    DExtSourceInfo sourceInfo("device123", "", "devicename1", "bundleName", "moduleName", "abilityName");
+    DExtSinkInfo sinkInfo(-1, 1234, "bundleName", "moduleName", "abilityName", "serviceName"); // Invalid userId
+    DExtConnectInfo connectInfo(sourceInfo, sinkInfo, "validToken", "delegatee");
+
+    data.WriteParcelable(&connectInfo);
+    int32_t result = DistributedSchedService::GetInstance().ConnectDExtensionFromRemoteInner(data, reply);
+    EXPECT_EQ(result, DMS_PERMISSION_DENIED);
+
+    DTEST_LOG << " DistributedSchedStubTest ConnectDExtensionFromRemoteInner_003 end" << std::endl;
 }
 #endif
 }

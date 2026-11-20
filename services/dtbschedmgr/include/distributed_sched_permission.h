@@ -33,7 +33,7 @@
 namespace OHOS {
 namespace DistributedSchedule {
 namespace {
-const std::string DMS_IS_CALLER_FOREGROUND = "dmsIsCallerForeGround";
+constexpr const char* DMS_IS_CALLER_FOREGROUND = "dmsIsCallerForeGround";
 }
 
 struct GroupInfo {
@@ -75,9 +75,12 @@ public:
     bool IsHigherAclVersion(const CallerInfo& callerInfo);
     bool CheckSrcBackgroundPermission(uint32_t accessTokenId);
     bool IsAbilityForeground(uint32_t accessTokenId);
+    bool VerifySourceDeviceConnected(const CallerInfo& callerInfo) const;
+    bool CheckDeviceSecurityLevel(const std::string& srcDeviceId, const std::string& dstDeviceId) const;
+    bool CheckTargetAbilityVisible(const AppExecFwk::AbilityInfo& targetAbility, const CallerInfo& callerInfo) const;
+    bool GetOsAccountData(AccountInfo& dmsAccountInfo, int32_t callerUid = -1);
 
 private:
-    bool GetOsAccountData(AccountInfo& dmsAccountInfo);
     bool CheckSameAccount(const std::string& dstNetworkId, const AccountInfo& dmsAccountInfo,
         const CallerInfo& callerInfo, bool isSrc);
     bool CheckDstSameAccount(const std::string& dstNetworkId, const AccountInfo& dmsAccountInfo,
@@ -112,9 +115,7 @@ private:
     bool CheckBackgroundPermission(const AppExecFwk::AbilityInfo& targetAbility,
         const CallerInfo& callerInfo, const AAFwk::Want& want, bool needCheckApiVersion) const;
     bool CheckMinApiVersion(const AppExecFwk::AbilityInfo& targetAbility, int32_t apiVersion) const;
-    bool CheckDeviceSecurityLevel(const std::string& srcDeviceId, const std::string& dstDeviceId) const;
     int32_t GetDeviceSecurityLevel(const std::string& udid) const;
-    bool CheckTargetAbilityVisible(const AppExecFwk::AbilityInfo& targetAbility, const CallerInfo& callerInfo) const;
     bool IsDistributedFile(const std::string& path) const;
     sptr<AppExecFwk::IAppMgr> GetAppManager() const;
 };

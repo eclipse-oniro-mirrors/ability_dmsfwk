@@ -3517,54 +3517,6 @@ HWTEST_F(DistributedWantBaseTest, DistributedScheduleWant_HasParameter_0100, Fun
     want_->SetParam(key2, vector);
     EXPECT_EQ(true, want_->HasParameter(key2));
 }
-/**
- * @tc.number: DistributedScheduleWant_ToString_0100
- * @tc.name:    ToString and FromString
- * @tc.desc: Verify FromString()
- */
-HWTEST_F(DistributedWantBaseTest, DistributedScheduleWant_ToString_0100, Function | MediumTest | Level3)
-{
-    std::string deviceId = "deviceId";
-    std::string bundleName = "bundleName";
-    std::string abilityName ="abilityName";
-    std::string uri = "url";
-    std::string type = "type";
-    unsigned int flags = 1;
-    std::string action = "action";
-    DistributedWantParams parameters;
-    std::vector<std::string> entities = {"entity.system.entity1", "entity.system.entity2"};
-
-    std::string keyBool = "key_bool";
-    bool valueBool = true;
-    parameters.SetParam(keyBool, Boolean::Box(valueBool));
-
-    std::string keyStr = "key_string";
-    std::string valueString = "123";
-    parameters.SetParam(keyStr, String::Box(valueString));
-
-    std::string keyInt = "key_int";
-    int valueInt = 111;
-    parameters.SetParam(keyStr, Integer::Box(valueInt));
-
-    std::shared_ptr<DistributedWant> want1 = std::make_shared<DistributedWant>();
-    ASSERT_NE(nullptr, want1);
-    want1->SetElementName(deviceId, bundleName, abilityName);
-    want1->SetUri(uri);
-    want1->SetType(type);
-    want1->SetFlags(flags);
-    want1->SetAction(action);
-    for (auto entity : entities) {
-        want1->AddEntity(entity);
-    }
-
-    std::string jsonString = want1->ToString();
-    DistributedWant* newWant = DistributedWant::FromString(jsonString);
-    ASSERT_NE(nullptr, newWant);
-    std::shared_ptr<DistributedWant> want2(newWant);
-
-    CompareWant(want1, want2);
-}
-
 /*
  * Feature: Array
  * Function: GetLength and GetType
@@ -3917,17 +3869,219 @@ HWTEST_F(DistributedWantBaseTest, ReadFromJson_test_001, TestSize.Level3)
 }
 
 /**
- * @tc.number: ReadFromJson_test_002
- * @tc.name: ReadFromJson
- * @tc.desc: Test ReadFromJson.
+ * @tc.number: ReadFromJson_test_003
+ * @tc.name: ReadFromJson with entities as string type
+ * @tc.desc: Test ReadFromJson when entities is string instead of array.
  */
-HWTEST_F(DistributedWantBaseTest, ReadFromJson_test_002, TestSize.Level3)
+HWTEST_F(DistributedWantBaseTest, ReadFromJson_test_003, TestSize.Level3)
 {
-    GTEST_LOG_(INFO) << "ReadFromJson_test_002 start";
+    GTEST_LOG_(INFO) << "ReadFromJson_test_003 start";
     DistributedWant want;
-    std::string str = "";
-    EXPECT_EQ(want.FromString(str), nullptr);
-    GTEST_LOG_(INFO) << "ReadFromJson_test_002 end";
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = "invalid_string_type";
+    bool result = want.ReadFromJson(wantJson);
+    EXPECT_EQ(result, false);
+    GTEST_LOG_(INFO) << "ReadFromJson_test_003 end";
+}
+
+/**
+ * @tc.number: ReadFromJson_test_004
+ * @tc.name: ReadFromJson with entities as number type
+ * @tc.desc: Test ReadFromJson when entities is number instead of array.
+ */
+HWTEST_F(DistributedWantBaseTest, ReadFromJson_test_004, TestSize.Level3)
+{
+    GTEST_LOG_(INFO) << "ReadFromJson_test_004 start";
+    DistributedWant want;
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = 12345;
+    bool result = want.ReadFromJson(wantJson);
+    EXPECT_EQ(result, false);
+    GTEST_LOG_(INFO) << "ReadFromJson_test_004 end";
+}
+
+/**
+ * @tc.number: ReadFromJson_test_005
+ * @tc.name: ReadFromJson with entities as boolean type
+ * @tc.desc: Test ReadFromJson when entities is boolean instead of array.
+ */
+HWTEST_F(DistributedWantBaseTest, ReadFromJson_test_005, TestSize.Level3)
+{
+    GTEST_LOG_(INFO) << "ReadFromJson_test_005 start";
+    DistributedWant want;
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = true;
+    bool result = want.ReadFromJson(wantJson);
+    EXPECT_EQ(result, false);
+    GTEST_LOG_(INFO) << "ReadFromJson_test_005 end";
+}
+
+/**
+ * @tc.number: ReadFromJson_test_006
+ * @tc.name: ReadFromJson with entities as object type
+ * @tc.desc: Test ReadFromJson when entities is object instead of array.
+ */
+HWTEST_F(DistributedWantBaseTest, ReadFromJson_test_006, TestSize.Level3)
+{
+    GTEST_LOG_(INFO) << "ReadFromJson_test_006 start";
+    DistributedWant want;
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = nlohmann::json::object();
+    bool result = want.ReadFromJson(wantJson);
+    EXPECT_EQ(result, false);
+    GTEST_LOG_(INFO) << "ReadFromJson_test_006 end";
+}
+
+/**
+ * @tc.number: ReadFromJson_test_007
+ * @tc.name: ReadFromJson with valid entities array
+ * @tc.desc: Test ReadFromJson when entities is valid array.
+ */
+HWTEST_F(DistributedWantBaseTest, ReadFromJson_test_007, TestSize.Level3)
+{
+    GTEST_LOG_(INFO) << "ReadFromJson_test_007 start";
+    DistributedWant want;
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = nlohmann::json::array({"entity1", "entity2"});
+    bool result = want.ReadFromJson(wantJson);
+    EXPECT_EQ(result, true);
+    GTEST_LOG_(INFO) << "ReadFromJson_test_007 end";
+}
+
+/**
+ * @tc.number: CanReadFromJson_test_004
+ * @tc.name: CanReadFromJson with entities as string type
+ * @tc.desc: Test CanReadFromJson when entities is string instead of array.
+ */
+HWTEST_F(DistributedWantBaseTest, CanReadFromJson_test_004, TestSize.Level3)
+{
+    GTEST_LOG_(INFO) << "CanReadFromJson_test_004 start";
+    DistributedWant want;
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = "invalid_string_type";
+    bool result = want.CanReadFromJson(wantJson);
+    EXPECT_EQ(result, false);
+    GTEST_LOG_(INFO) << "CanReadFromJson_test_004 end";
+}
+
+/**
+ * @tc.number: CanReadFromJson_test_005
+ * @tc.name: CanReadFromJson with entities as number type
+ * @tc.desc: Test CanReadFromJson when entities is number instead of array.
+ */
+HWTEST_F(DistributedWantBaseTest, CanReadFromJson_test_005, TestSize.Level3)
+{
+    GTEST_LOG_(INFO) << "CanReadFromJson_test_005 start";
+    DistributedWant want;
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = 12345;
+    bool result = want.CanReadFromJson(wantJson);
+    EXPECT_EQ(result, false);
+    GTEST_LOG_(INFO) << "CanReadFromJson_test_005 end";
+}
+
+/**
+ * @tc.number: CanReadFromJson_test_006
+ * @tc.name: CanReadFromJson with entities as null
+ * @tc.desc: Test CanReadFromJson when entities is null (should pass).
+ */
+HWTEST_F(DistributedWantBaseTest, CanReadFromJson_test_006, TestSize.Level3)
+{
+    GTEST_LOG_(INFO) << "CanReadFromJson_test_006 start";
+    DistributedWant want;
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = nullptr;
+    bool result = want.CanReadFromJson(wantJson);
+    EXPECT_EQ(result, true);
+    GTEST_LOG_(INFO) << "CanReadFromJson_test_006 end";
+}
+
+/**
+ * @tc.number: CanReadFromJson_test_007
+ * @tc.name: CanReadFromJson with valid entities array
+ * @tc.desc: Test CanReadFromJson when entities is valid array.
+ */
+HWTEST_F(DistributedWantBaseTest, CanReadFromJson_test_007, TestSize.Level3)
+{
+    GTEST_LOG_(INFO) << "CanReadFromJson_test_007 start";
+    DistributedWant want;
+    nlohmann::json wantJson;
+    wantJson["deviceId"] = "device1";
+    wantJson["bundleName"] = "bundle1";
+    wantJson["abilityName"] = "ability1";
+    wantJson["uri"] = "uri1";
+    wantJson["type"] = "type1";
+    wantJson["flags"] = 1u;
+    wantJson["action"] = "action1";
+    wantJson["parameters"] = "parameters1";
+    wantJson["entities"] = nlohmann::json::array({"entity1", "entity2"});
+    bool result = want.CanReadFromJson(wantJson);
+    EXPECT_EQ(result, true);
+    GTEST_LOG_(INFO) << "CanReadFromJson_test_007 end";
 }
 }  // namespace DistributedSchedule
 }  // namespace OHOS

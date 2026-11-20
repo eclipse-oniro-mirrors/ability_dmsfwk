@@ -14,6 +14,7 @@
  */
 
 #include "multi_user_manager_test.h"
+#include "mock/ohos_account_kits_mock.h"
 
 #define private public
 #include "multi_user_manager.h"
@@ -39,19 +40,27 @@ void MultiUserManagerTest::TearDownTestCase()
     DTEST_LOG << "MultiUserManagerTest::TearDownTestCase" << std::endl;
 }
 
-void MultiUserManagerTest::TearDown()
-{
-    DTEST_LOG << "MultiUserManagerTest::TearDown" << std::endl;
-}
-
 void MultiUserManagerTest::SetUp()
 {
     DTEST_LOG << "MultiUserManagerTest::SetUp" << std::endl;
+    ohosAccountMock_ = std::make_shared<AccountSA::OhosAccountKitsMock>();
+    AccountSA::IOhosAccountKits::ohosAccountMock = ohosAccountMock_;
 }
 
-void RemoteOnListenerStubTest::OnCallback(const uint32_t ContinueState, const std::string& srcDeviceId,
-    const std::string &bundleName, const std::string &continueType, const std::string &srcBundleName)
+void MultiUserManagerTest::TearDown()
 {
+    DTEST_LOG << "MultiUserManagerTest::TearDown" << std::endl;
+    AccountSA::IOhosAccountKits::ohosAccountMock = nullptr;
+    ohosAccountMock_.reset();
+}
+
+void RemoteOnListenerStubTest::OnCallback(const AAFwk::OnCallbackInfo &info)
+{
+}
+
+int32_t MultiUserManager::GetForegroundUser()
+{
+    return DEFAULT_USER_ID;
 }
 
 /**
@@ -335,6 +344,28 @@ HWTEST_F(MultiUserManagerTest, MultiUserManager_OnRegisterOnListener_001, TestSi
 }
 
 /**
+ * @tc.name: MultiUserManager_OnRegisterOnListener_002
+ * @tc.desc: test OnRegisterOnListener
+ * @tc.type: FUNC
+ */
+HWTEST_F(MultiUserManagerTest, MultiUserManager_OnRegisterOnListener_002, TestSize.Level3)
+{
+    DTEST_LOG << "MultiUserManager_OnRegisterOnListener_002 start" << std::endl;
+    /**
+     * @tc.steps: step1. test OnUserRemoved with non-zero accountId
+     */
+    MultiUserManager::GetInstance().Init();
+
+    int32_t callingUid = 200001;
+    sptr<IRemoteObject> obj(new RemoteOnListenerStubTest());
+    auto ret = MultiUserManager::GetInstance().OnRegisterOnListener(TYPE, obj, callingUid);
+    EXPECT_EQ(ret, ERR_OK);
+
+    MultiUserManager::GetInstance().UnInit();
+    DTEST_LOG << "MultiUserManager_OnRegisterOnListener_002 end" << std::endl;
+}
+
+/**
  * @tc.name: MultiUserManager_OnRegisterOffListener_001
  * @tc.desc: test OnRegisterOffListener
  * @tc.type: FUNC
@@ -396,5 +427,194 @@ HWTEST_F(MultiUserManagerTest, MultiUserManager_IsUserForeground_001, TestSize.L
 
     DTEST_LOG << "MultiUserManager_IsCallerForeground_001 end" << std::endl;
 }
+
+/**
+ * @tc.name: HandleDistributedAccountLogin_ResolveFail_001
+ * @tc.desc: Test HandleDistributedAccountLogin when resolve fails
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(MultiUserManagerTest, HandleDistributedAccountLogin_ResolveFail_001, TestSize.Level3)
+{
+    DTEST_LOG << "HandleDistributedAccountLogin_ResolveFail begin" << std::endl;
+    EXPECT_CALL(*ohosAccountMock_, GetOsAccountDistributedInfo(_, _))
+        .WillOnce(Return(-1));
+    MultiUserManager::GetInstance().HandleDistributedAccountLogin(100);
+    EXPECT_TRUE(MultiUserManager::GetInstance().localIdToDistributedAccountMap_.empty());
+    DTEST_LOG << "HandleDistributedAccountLogin_ResolveFail end" << std::endl;
+}
+
+/**
+ * @tc.name: HandleDistributedAccountLogin_Success_002
+ * @tc.desc: Test HandleDistributedAccountLogin caches distributedAccountId
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(MultiUserManagerTest, HandleDistributedAccountLogin_Success_002, TestSize.Level3)
+{
+    DTEST_LOG << "HandleDistributedAccountLogin_Success begin" << std::endl;
+    AccountSA::OhosAccountInfo info{"name", "dist_acct_002", 0};
+    EXPECT_CALL(*ohosAccountMock_, GetOsAccountDistributedInfo(_, _))
+        .WillOnce(DoAll(SetArgReferee<1>(info), Return(ERR_OK)));
+    MultiUserManager::GetInstance().localIdToDistributedAccountMap_.clear();
+    MultiUserManager::GetInstance().HandleDistributedAccountLogin(100);
+    EXPECT_EQ(MultiUserManager::GetInstance().localIdToDistributedAccountMap_[100], "dist_acct_002");
+    MultiUserManager::GetInstance().localIdToDistributedAccountMap_.clear();
+    DTEST_LOG << "HandleDistributedAccountLogin_Success end" << std::endl;
+}
+
+/**
+ * @tc.name: HandleDistributedAccountLogout_CacheMissFallbackEmpty_001
+ * @tc.desc: Test HandleDistributedAccountLogout cache miss and fallback returns empty
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(MultiUserManagerTest, HandleDistributedAccountLogout_CacheMissFallbackEmpty_001, TestSize.Level3)
+{
+    DTEST_LOG << "HandleDistributedAccountLogout_CacheMissFallbackEmpty begin" << std::endl;
+    MultiUserManager::GetInstance().localIdToDistributedAccountMap_.clear();
+    EXPECT_CALL(*ohosAccountMock_, GetOsAccountDistributedInfo(_, _))
+        .WillOnce(Return(-1));
+    MultiUserManager::GetInstance().HandleDistributedAccountLogout(100);
+    EXPECT_TRUE(MultiUserManager::GetInstance().localIdToDistributedAccountMap_.empty());
+    DTEST_LOG << "HandleDistributedAccountLogout_CacheMissFallbackEmpty end" << std::endl;
+}
+
+/**
+ * @tc.name: HandleDistributedAccountLogout_CacheHitPluginNull_002
+ * @tc.desc: Test HandleDistributedAccountLogout cache hit but plugin not loaded
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(MultiUserManagerTest, HandleDistributedAccountLogout_CacheHitPluginNull_002, TestSize.Level3)
+{
+    DTEST_LOG << "HandleDistributedAccountLogout_CacheHitPluginNull begin" << std::endl;
+    MultiUserManager::GetInstance().localIdToDistributedAccountMap_.clear();
+    MultiUserManager::GetInstance().localIdToDistributedAccountMap_[100] = "dist_acct_003";
+    MultiUserManager::GetInstance().HandleDistributedAccountLogout(100);
+    EXPECT_TRUE(MultiUserManager::GetInstance().localIdToDistributedAccountMap_.empty());
+    DTEST_LOG << "HandleDistributedAccountLogout_CacheHitPluginNull end" << std::endl;
+}
+
+/**
+ * @tc.name: HandleDistributedAccountLogout_FallbackHitPluginNull_003
+ * @tc.desc: Test HandleDistributedAccountLogout cache miss, fallback hits, but plugin not loaded
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(MultiUserManagerTest, HandleDistributedAccountLogout_FallbackHitPluginNull_003, TestSize.Level3)
+{
+    DTEST_LOG << "HandleDistributedAccountLogout_FallbackHitPluginNull begin" << std::endl;
+    MultiUserManager::GetInstance().localIdToDistributedAccountMap_.clear();
+    AccountSA::OhosAccountInfo info{"name", "dist_acct_004", 0};
+    EXPECT_CALL(*ohosAccountMock_, GetOsAccountDistributedInfo(_, _))
+        .WillOnce(DoAll(SetArgReferee<1>(info), Return(ERR_OK)));
+    MultiUserManager::GetInstance().HandleDistributedAccountLogout(100);
+    EXPECT_TRUE(MultiUserManager::GetInstance().localIdToDistributedAccountMap_.empty());
+    DTEST_LOG << "HandleDistributedAccountLogout_FallbackHitPluginNull end" << std::endl;
+}
+
+#ifdef DMSFWK_ENABLE_MULTI_DISTRIBUTED_ACCOUNTS
+/**
+ * @tc.name: MultiUserManager_OnRegisterOnListener_MultiAccount_001
+ * @tc.desc: test OnRegisterOnListener with multi account feature
+ * @tc.type: FUNC
+ */
+HWTEST_F(MultiUserManagerTest, MultiUserManager_OnRegisterOnListener_MultiAccount_001, TestSize.Level3)
+{
+    DTEST_LOG << "MultiUserManager_OnRegisterOnListener_MultiAccount_001 start" << std::endl;
+    /**
+     * @tc.steps: step1. test OnRegisterOnListener with multi account listener cache
+     */
+    MultiUserManager::GetInstance().Init();
+
+    int32_t callingUid = 20000100;
+    sptr<IRemoteObject> obj(new RemoteOnListenerStubTest());
+    auto ret = MultiUserManager::GetInstance().OnRegisterOnListener(TYPE, obj, callingUid);
+    EXPECT_EQ(ret, ERR_OK);
+
+    MultiUserManager::GetInstance().UnInit();
+    DTEST_LOG << "MultiUserManager_OnRegisterOnListener_MultiAccount_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: MultiUserManager_OnRegisterOnListener_MultiAccount_002
+ * @tc.desc: test OnRegisterOnListener with invalid user
+ * @tc.type: FUNC
+ */
+HWTEST_F(MultiUserManagerTest, MultiUserManager_OnRegisterOnListener_MultiAccount_002, TestSize.Level3)
+{
+    DTEST_LOG << "MultiUserManager_OnRegisterOnListener_MultiAccount_002 start" << std::endl;
+    /**
+     * @tc.steps: step1. test OnRegisterOnListener with invalid callingUid
+     */
+    MultiUserManager::GetInstance().Init();
+
+    int32_t callingUid = -1;
+    sptr<IRemoteObject> obj(new RemoteOnListenerStubTest());
+    auto ret = MultiUserManager::GetInstance().OnRegisterOnListener(TYPE, obj, callingUid);
+    EXPECT_NE(ret, ERR_OK);
+
+    MultiUserManager::GetInstance().UnInit();
+    DTEST_LOG << "MultiUserManager_OnRegisterOnListener_MultiAccount_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: MultiUserManager_OnRegisterOnListener_MultiAccount_003
+ * @tc.desc: test OnRegisterOnListener with null object
+ * @tc.type: FUNC
+ */
+HWTEST_F(MultiUserManagerTest, MultiUserManager_OnRegisterOnListener_MultiAccount_003, TestSize.Level3)
+{
+    DTEST_LOG << "MultiUserManager_OnRegisterOnListener_MultiAccount_003 start" << std::endl;
+    /**
+     * @tc.steps: step1. test OnRegisterOnListener with null object
+     */
+    MultiUserManager::GetInstance().Init();
+
+    int32_t callingUid = 20000100;
+    sptr<IRemoteObject> obj = nullptr;
+    auto ret = MultiUserManager::GetInstance().OnRegisterOnListener(TYPE, obj, callingUid);
+    EXPECT_NE(ret, ERR_OK);
+
+    MultiUserManager::GetInstance().UnInit();
+    DTEST_LOG << "MultiUserManager_OnRegisterOnListener_MultiAccount_003 end" << std::endl;
+}
+#endif
+
+/**
+ * @tc.name: MultiUserManager_HandleAccountLogin_001
+ * @tc.desc: test HandleAccountLogin with valid userId
+ * @tc.type: FUNC
+ */
+HWTEST_F(MultiUserManagerTest, MultiUserManager_HandleAccountLogin_001, TestSize.Level3)
+{
+    DTEST_LOG << "MultiUserManager_HandleAccountLogin_001 start" << std::endl;
+    int32_t userId = 100;
+    OHOS::AccountSA::OhosAccountInfo accountInfo;
+    accountInfo.uid_ = "testAccountId";
+
+    MultiUserManager::GetInstance().Init();
+    EXPECT_NO_FATAL_FAILURE(MultiUserManager::GetInstance().HandleAccountLogin(userId, accountInfo));
+    MultiUserManager::GetInstance().UnInit();
+    DTEST_LOG << "MultiUserManager_HandleAccountLogin_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: MultiUserManager_HandleAccountLogout_001
+ * @tc.desc: test HandleAccountLogout with valid userId
+ * @tc.type: FUNC
+ */
+HWTEST_F(MultiUserManagerTest, MultiUserManager_HandleAccountLogout_001, TestSize.Level3)
+{
+    DTEST_LOG << "MultiUserManager_HandleAccountLogout_001 start" << std::endl;
+    int32_t userId = 100;
+
+    MultiUserManager::GetInstance().Init();
+    EXPECT_NO_FATAL_FAILURE(MultiUserManager::GetInstance().HandleAccountLogout(userId));
+    MultiUserManager::GetInstance().UnInit();
+    DTEST_LOG << "MultiUserManager_HandleAccountLogout_001 end" << std::endl;
+}
+
 } // namespace DistributedSchedule
 } // namespace OHOS

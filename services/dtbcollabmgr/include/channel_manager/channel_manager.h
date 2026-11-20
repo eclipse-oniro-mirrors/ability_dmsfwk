@@ -20,7 +20,6 @@
 #include "data_sender_receiver.h"
 #include "dms_interface_structure.h"
 #include "single_instance.h"
-#include "socket.h"
 #include <map>
 #include <memory>
 #include <mutex>
@@ -55,6 +54,7 @@ public:
     int32_t SendBytes(const int32_t channelId, const std::shared_ptr<AVTransDataBuffer>& data);
     int32_t SendStream(const int32_t channelId, const std::shared_ptr<AVTransStreamData>& data);
     int32_t SendMessage(const int32_t channelId, const std::shared_ptr<AVTransDataBuffer>& data);
+    int32_t SendMessageSync(const int32_t channelId, const std::shared_ptr<AVTransDataBuffer>& data);
     int32_t SendFile(const int32_t channelId, const std::vector<std::string>& sFiles,
         const std::vector<std::string>& dFiles);
 
@@ -110,6 +110,8 @@ private:
         { ChannelDataType::FILE, FILE_START_ID }
     };
 
+    std::mutex initMutex_;
+    std::atomic<bool> initialized_{false};
     std::mutex eventMutex_;
     std::thread eventThread_;
     std::shared_ptr<OHOS::AppExecFwk::EventHandler> eventHandler_;
@@ -152,6 +154,9 @@ private:
     void StartCallbackEvent();
     void StartCallbackEventNew();
     void StartMsgEvent();
+    void WaitForEventHandlerThread(std::thread &thread, void (ChannelManager::*startFunc)(),
+        std::mutex &mutex, std::condition_variable &cv,
+        std::shared_ptr<OHOS::AppExecFwk::EventHandler> &handler);
 
     int32_t CreateServerSocket();
     int32_t CreateClientSocket(const std::string& channelName,

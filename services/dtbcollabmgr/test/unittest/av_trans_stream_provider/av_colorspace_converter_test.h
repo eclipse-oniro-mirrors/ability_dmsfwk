@@ -19,12 +19,11 @@
 #include <cstdarg>
 #include <gtest/gtest.h>
 #include <memory>
-#ifdef DMSFWK_VPE_ENABLE
 #define private public
 #include "av_colorspace_converter.h"
 #undef private
-#endif
 #include "native_window.h"
+#include "video_processing_mock.h"
 
 namespace OHOS {
 namespace DistributedCollab {
@@ -36,9 +35,8 @@ public:
     void TearDown() override;
 
 protected:
-#ifdef DMSFWK_VPE_ENABLE
     std::unique_ptr<AVColorspaceConverter> converter_;
-#endif
+    std::unique_ptr<VideoProcessingMock> videoProcessingMock_;
 };
 }  // namespace DistributedCollab
 }  // namespace OHOS

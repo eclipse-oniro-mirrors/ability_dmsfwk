@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -147,6 +147,23 @@ void GetDSchedEventInfoInnerFuzzTest(const uint8_t* data, size_t size)
     PARCEL_WRITE_HELPER_NORET(dataParcel, Int32, int32Data);
     DistributedSchedService::GetInstance().GetDSchedEventInfoInner(dataParcel, reply);
 }
+
+void ConnectDExtensionFromRemoteInnerFuzzTest(const uint8_t* data, size_t size)
+{
+    if ((data == nullptr) || (size < sizeof(int32_t))) {
+        return;
+    }
+    FuzzUtil::MockPermission();
+    MessageParcel dataParcel;
+    MessageParcel reply;
+    MessageOption option;
+    FuzzedDataProvider fdp(data, size);
+    DExtConnectInfo info;
+    info.tokenId = fdp.ConsumeRandomLengthString();
+    info.delegatee = fdp.ConsumeRandomLengthString();
+    PARCEL_WRITE_HELPER_NORET(dataParcel, Parcelable, &info);
+    DistributedSchedService::GetInstance().ConnectDExtensionFromRemoteInner(dataParcel, reply);
+}
 }
 }
 
@@ -158,5 +175,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     OHOS::DistributedSchedule::ContinueMissionOfBundleNameInnerFuzzTest(data, size);
     OHOS::DistributedSchedule::GetMissionInfosInnerFuzzTest(data, size);
     OHOS::DistributedSchedule::GetDSchedEventInfoInnerFuzzTest(data, size);
+    OHOS::DistributedSchedule::ConnectDExtensionFromRemoteInnerFuzzTest(data, size);
     return 0;
 }

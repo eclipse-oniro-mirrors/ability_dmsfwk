@@ -1126,15 +1126,11 @@ nlohmann::json DistributedWant::ToJson() const
 bool DistributedWant::CanReadFromJson(nlohmann::json& wantJson)
 {
     const auto& jsonObjectEnd = wantJson.end();
-    if ((wantJson.find("deviceId") == jsonObjectEnd)
-        || (wantJson.find("bundleName") == jsonObjectEnd)
-        || (wantJson.find("abilityName") == jsonObjectEnd)
-        || (wantJson.find("uri") == jsonObjectEnd)
-        || (wantJson.find("type") == jsonObjectEnd)
-        || (wantJson.find("flags") == jsonObjectEnd)
-        || (wantJson.find("action") == jsonObjectEnd)
-        || (wantJson.find("parameters") == jsonObjectEnd)
-        || (wantJson.find("entities") == jsonObjectEnd)) {
+    if ((wantJson.find("deviceId") == jsonObjectEnd) || (wantJson.find("bundleName") == jsonObjectEnd) ||
+        (wantJson.find("abilityName") == jsonObjectEnd) || (wantJson.find("uri") == jsonObjectEnd) ||
+        (wantJson.find("type") == jsonObjectEnd) || (wantJson.find("flags") == jsonObjectEnd) ||
+        (wantJson.find("action") == jsonObjectEnd) || (wantJson.find("parameters") == jsonObjectEnd) ||
+        (wantJson.find("entities") == jsonObjectEnd)) {
         return false;
     }
     if (!wantJson["deviceId"].is_string()) {
@@ -1169,6 +1165,10 @@ bool DistributedWant::CanReadFromJson(nlohmann::json& wantJson)
         HILOGE("parameters is not string");
         return false;
     }
+    if (!wantJson["entities"].is_null() && !wantJson["entities"].is_array()) {
+        HILOGE("entities is not an array");
+        return false;
+    }
     return true;
 }
 
@@ -1184,7 +1184,7 @@ bool DistributedWant::ReadFromJson(nlohmann::json& wantJson)
         HILOGE("data is empty");
         return false;
     }
-    
+
     std::string deviceId = wantJson.at("deviceId").get<std::string>();
     std::string bundleName = wantJson.at("bundleName").get<std::string>();
     std::string abilityName = wantJson.at("abilityName").get<std::string>();
@@ -1204,7 +1204,7 @@ bool DistributedWant::ReadFromJson(nlohmann::json& wantJson)
 
     std::string action = wantJson.at("action").get<std::string>();
     SetAction(action);
-    
+
     if (!wantJson.at("parameters").is_string()) {
         return false;
     }
@@ -1224,25 +1224,6 @@ bool DistributedWant::ReadFromJson(nlohmann::json& wantJson)
 std::string DistributedWant::ToString() const
 {
     return ToJson().dump();
-}
-
-DistributedWant* DistributedWant::FromString(std::string& string)
-{
-    if (string.empty()) {
-        return nullptr;
-    }
-
-    nlohmann::json wantJson = nlohmann::json::parse(string, nullptr, false);
-    if (wantJson.is_discarded()) {
-        return nullptr;
-    }
-
-    DistributedWant* want = new (std::nothrow) DistributedWant();
-    if (want != nullptr && !want->ReadFromJson(wantJson)) {
-        delete want;
-        want = nullptr;
-    }
-    return want;
 }
 
 DistributedWant& DistributedWant::SetDeviceId(const std::string& deviceId)

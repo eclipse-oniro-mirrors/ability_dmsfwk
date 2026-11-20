@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -48,8 +48,24 @@ constexpr int32_t POS_3 = 3;
 constexpr int32_t OFFSET_24 = 24;
 constexpr int32_t OFFSET_16 = 16;
 constexpr int32_t OFFSET_8 = 8;
+constexpr uint32_t FUZZ_TEST_CASE_COUNT = 11;
+
+enum FuzzTestCase : uint32_t {
+    CASE_DISTRIBUTED_WANT_PARAMS_001,
+    CASE_DISTRIBUTED_WANT_PARAMS_002,
+    CASE_DISTRIBUTED_WANT_PARAMS_003,
+    CASE_DISTRIBUTED_WANT_PARAMS_004,
+    CASE_DISTRIBUTED_WANT_PARAM_WRAPPER_EQUALS,
+    CASE_DISTRIBUTED_WANT_PARAM_WRAPPER_FIND_MATCHING_BRACE,
+    CASE_DISTRIBUTED_WANT_PARAM_WRAPPER_BOX,
+    CASE_DISTRIBUTED_WANT_PARAM_WRAPPER_GET_TYPED_ID,
+    CASE_DISTRIBUTED_WANT_PARAM_QUERY,
+    CASE_DISTRIBUTED_UNSUPPORTED_DATA_COPY_ASSIGN,
+    CASE_DISTRIBUTED_UNSUPPORTED_DATA_MOVE_ASSIGN,
+};
 constexpr int32_t MID_HALF = 2;
-constexpr size_t MAX_TEST_STRING_LEN = 32;
+const uint32_t MIN_DH_TYPE = 0;
+const uint32_t MAX_DH_TYPE = 10;
 
 inline size_t CalculateMid(size_t size)
 {
@@ -58,7 +74,6 @@ inline size_t CalculateMid(size_t size)
 }
 uint32_t GetU32Data(const char* ptr)
 {
-    // convert fuzz input data to an integer
     return (ptr[POS_0] << OFFSET_24) | (ptr[POS_1] << OFFSET_16) | (ptr[POS_2] << OFFSET_8) | ptr[POS_3];
 }
 
@@ -107,10 +122,10 @@ bool DoSomethingInterestingWithMyApiDistributedWantParams002(const uint8_t* data
     wantParams->WriteArrayToParcelLong(parcel, ao);
     wantParams->WriteArrayToParcelFloat(parcel, ao);
     wantParams->WriteArrayToParcelDouble(parcel, ao);
-    long longValue = static_cast<long>(GetU32Data(reinterpret_cast<const char*>(data)));
+    long longValue = static_cast<long>(fdp.ConsumeIntegral<uint32_t>());
     sptr<IInterface> longIt = Long::Box(longValue);
     wantParams->WriteToParcelLong(parcel, longIt);
-    float floatValue = static_cast<float>(GetU32Data(reinterpret_cast<const char*>(data)));
+    float floatValue = static_cast<float>(fdp.ConsumeIntegral<uint32_t>());
     sptr<IInterface> floatIt = Float::Box(floatValue);
     wantParams->WriteToParcelFloat(parcel, floatIt);
 
@@ -128,7 +143,7 @@ bool DoSomethingInterestingWithMyApiDistributedWantParams002(const uint8_t* data
     wantParams->ReadFromParcelLong(parcel, key);
     wantParams->ReadFromParcelFloat(parcel, key);
 
-    wantParams->ReadArrayToParcel(parcel, GetU32Data(reinterpret_cast<const char*>(data)) % OFFSET_16, array);
+    wantParams->ReadArrayToParcel(parcel, fdp.ConsumeIntegral<uint32_t>() % OFFSET_16, array);
     return true;
 }
 
@@ -143,30 +158,30 @@ bool DoSomethingInterestingWithMyApiDistributedWant003(const uint8_t* data, size
     std::shared_ptr<DistributedWantParams> wantParams = std::make_shared<DistributedWantParams>(wantOther);
     Parcel parcel;
     std::string key = fdp.ConsumeRandomLengthString();
-    int8_t byteValue = static_cast<int8_t>(GetU32Data(reinterpret_cast<const char*>(data)));
+    int8_t byteValue = static_cast<int8_t>(fdp.ConsumeIntegral<uint32_t>());
     sptr<IInterface> byteIt = Byte::Box(byteValue);
     wantParams->WriteToParcelByte(parcel, byteIt);
     sptr<IInterface> stringIt = String::Box(key);
     wantParams->WriteToParcelString(parcel, stringIt);
-    bool boolValue = static_cast<bool>(GetU32Data(reinterpret_cast<const char*>(data)) > FOO_MAX_LEN);
+    bool boolValue = static_cast<bool>(fdp.ConsumeIntegral<uint32_t>() > FOO_MAX_LEN);
     sptr<IInterface> boolIt = Boolean::Box(boolValue);
     wantParams->WriteToParcelBool(parcel, boolIt);
-    char charValue = *data;
+    char charValue = static_cast<char>(fdp.ConsumeIntegral<uint8_t>());
     sptr<IInterface> charIt = Char::Box(charValue);
     wantParams->WriteToParcelChar(parcel, charIt);
-    short shortValue = static_cast<short>(GetU32Data(reinterpret_cast<const char*>(data)));
+    short shortValue = static_cast<short>(fdp.ConsumeIntegral<uint32_t>());
     sptr<IInterface> shortIt = Short::Box(shortValue);
     wantParams->WriteToParcelShort(parcel, shortIt);
-    double doubleValue = static_cast<double>(GetU32Data(reinterpret_cast<const char*>(data)));
+    double doubleValue = static_cast<double>(fdp.ConsumeIntegral<uint32_t>());
     sptr<IInterface> doubleIt = Double::Box(doubleValue);
     wantParams->WriteToParcelDouble(parcel, doubleIt);
-    int32_t intValue = static_cast<int32_t>(GetU32Data(reinterpret_cast<const char*>(data)));
+    int32_t intValue = static_cast<int32_t>(fdp.ConsumeIntegral<uint32_t>());
     sptr<IInterface> intIt = Integer::Box(intValue);
     wantParams->WriteToParcelInt(parcel, intIt);
     wantParams->WriteToParcelFD(parcel, wantOther);
     wantParams->WriteToParcelRemoteObject(parcel, wantOther);
 
-    int type = static_cast<int>(GetU32Data(reinterpret_cast<const char*>(data)));
+    int type = static_cast<int>(fdp.ConsumeIntegral<uint32_t>());
     wantParams->ReadFromParcelInt8(parcel, key);
     wantParams->ReadFromParcelString(parcel, key);
     wantParams->ReadFromParcelBool(parcel, key);
@@ -247,7 +262,7 @@ bool DistributedWantParamWrapperFindMatchingBraceFuzzTest(const uint8_t* data, s
     FuzzedDataProvider fdp(data, size);
     std::string inputStr = fdp.ConsumeRandomLengthString();
 
-    size_t startPos = size > 0 ? data[0] % size : 0;
+    size_t startPos = fdp.ConsumeIntegralInRange<int>(MIN_DH_TYPE, MAX_DH_TYPE);
 
     DistributedWantParams wantOther;
     std::shared_ptr<DistributedWantParams> wantParams = std::make_shared<DistributedWantParams>(wantOther);
@@ -298,9 +313,9 @@ void DistributedWantParamQueryFuzzTest(const uint8_t* data, size_t size)
     if (data == nullptr || size == 0) {
         return;
     }
-    size_t testSize = (size < MAX_TEST_STRING_LEN) ? size : MAX_TEST_STRING_LEN;
-    std::string testStr(reinterpret_cast<const char*>(data), testSize);
-    sptr<AAFwk::IInterface> iIt = String::Box(testStr);
+    FuzzedDataProvider fdp(data, size);
+    std::string inputStr = fdp.ConsumeRandomLengthString();
+    sptr<AAFwk::IInterface> iIt = String::Box(inputStr);
 
     DistributedWantParams::ArrayQueryToStr(iIt);
     DistributedWantParams::DistributedWantParamsQueryToStr(iIt);
@@ -375,21 +390,53 @@ void DistributedUnsupportedDataMoveAssignFuzzTest(const uint8_t* data, size_t si
     lhs = std::move(rhs);
 }
 
+
+void RunDistributedWantParamsFuzzTest(uint32_t testCase, const uint8_t* data, size_t size)
+{
+    switch (testCase) {
+        case CASE_DISTRIBUTED_WANT_PARAMS_001:
+            DoSomethingInterestingWithMyApiDistributedWantParams001(data, size);
+            break;
+        case CASE_DISTRIBUTED_WANT_PARAMS_002:
+            DoSomethingInterestingWithMyApiDistributedWantParams002(data, size);
+            break;
+        case CASE_DISTRIBUTED_WANT_PARAMS_003:
+            DoSomethingInterestingWithMyApiDistributedWant003(data, size);
+            break;
+        case CASE_DISTRIBUTED_WANT_PARAMS_004:
+            DoSomethingInterestingWithMyApiDistributedWantParams004(data, size);
+            break;
+        case CASE_DISTRIBUTED_WANT_PARAM_WRAPPER_EQUALS:
+            DistributedWantParamWrapperEqualsFuzzTest(data, size);
+            break;
+        case CASE_DISTRIBUTED_WANT_PARAM_WRAPPER_FIND_MATCHING_BRACE:
+            DistributedWantParamWrapperFindMatchingBraceFuzzTest(data, size);
+            break;
+        case CASE_DISTRIBUTED_WANT_PARAM_WRAPPER_BOX:
+            DistributedWantParamWrapperBoxFuzzTest(data, size);
+            break;
+        case CASE_DISTRIBUTED_WANT_PARAM_WRAPPER_GET_TYPED_ID:
+            DistributedWantParamWrapperGerTypedIdFuzzTest(data, size);
+            break;
+        case CASE_DISTRIBUTED_WANT_PARAM_QUERY:
+            DistributedWantParamQueryFuzzTest(data, size);
+            break;
+        case CASE_DISTRIBUTED_UNSUPPORTED_DATA_COPY_ASSIGN:
+            DistributedUnsupportedDataCopyAssignFuzzTest(data, size);
+            break;
+        case CASE_DISTRIBUTED_UNSUPPORTED_DATA_MOVE_ASSIGN:
+            DistributedUnsupportedDataMoveAssignFuzzTest(data, size);
+            break;
+        default:
+            break;
+    }
+}
 }
 
-/* Fuzzer entry point */
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {
-    OHOS::DoSomethingInterestingWithMyApiDistributedWantParams001(data, size);
-    OHOS::DoSomethingInterestingWithMyApiDistributedWantParams002(data, size);
-    OHOS::DoSomethingInterestingWithMyApiDistributedWant003(data, size);
-    OHOS::DoSomethingInterestingWithMyApiDistributedWantParams004(data, size);
-    OHOS::DistributedWantParamWrapperEqualsFuzzTest(data, size);
-    OHOS::DistributedWantParamWrapperFindMatchingBraceFuzzTest(data, size);
-    OHOS::DistributedWantParamWrapperBoxFuzzTest(data, size);
-    OHOS::DistributedWantParamWrapperGerTypedIdFuzzTest(data, size);
-    OHOS::DistributedWantParamQueryFuzzTest(data, size);
-    OHOS::DistributedUnsupportedDataCopyAssignFuzzTest(data, size);
-    OHOS::DistributedUnsupportedDataMoveAssignFuzzTest(data, size);
+    FuzzedDataProvider fdp(data, size);
+    uint32_t testCase = fdp.ConsumeIntegralInRange<uint32_t>(0, OHOS::FUZZ_TEST_CASE_COUNT - 1);
+    OHOS::RunDistributedWantParamsFuzzTest(testCase, data, size);
     return 0;
 }

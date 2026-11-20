@@ -34,6 +34,8 @@
 #include "dtbschedmgr_device_info_storage.h"
 #include "dtbschedmgr_log.h"
 #include "json_util.h"
+#include "softbus_adapter/transport/dsched_transport_softbus_adapter.h"
+#include "util/dms_user_and_account_util.h"
 
 namespace OHOS {
 namespace DistributedSchedule {
@@ -42,6 +44,7 @@ using namespace AAFwk;
 using namespace DistributedHardware;
 namespace {
 const std::string FOUNDATION_PROCESS_NAME = "foundation";
+constexpr int32_t FOUNDATION_UID = 5523;
 const std::string DMS_API_VERSION = "dmsApiVersion";
 const std::string DMS_IS_CALLER_BACKGROUND = "dmsIsCallerBackGround";
 const std::string DMS_MISSION_ID = "dmsMissionId";
@@ -53,12 +56,61 @@ const std::string PERMISSION_START_ABILITIES_FROM_BACKGROUND = "ohos.permission.
 const std::string PERMISSION_START_INVISIBLE_ABILITY = "ohos.permission.START_INVISIBLE_ABILITY";
 const std::string DISTRIBUTED_FILES_PATH = "/data/storage/el2/distributedfiles/";
 const std::string BUNDLE_NAME_SCENEBOARD = "com.ohos.sceneboard";
+static const char URL_ESCAPE_CHAR = '%';
+static const uint32_t HEX_ESCAPE_LENGTH = 2;
+static const uint32_t HEX_DIGIT_INVALID = 0xFFFFFFFF;
+static const uint32_t HEX_BASE = 10;
+static const uint32_t HEX_SHIFT_BITS = 4;
 constexpr int32_t DEFAULT_DMS_API_VERSION = 9;
 const int DEFAULT_DMS_MISSION_ID = -1;
 const int FA_MODULE_ALLOW_MIN_API_VERSION = 8;
 const int DEFAULT_DEVICE_SECURITY_LEVEL = -1;
 const int HIGH_CONTINUE_ACL_VERSION = 6;
 const int NUMBER_OF_VERSION_TRUNCATION = 3;
+
+uint32_t HexCharToDigit(char c)
+{
+    if (c >= '0' && c <= '9') {
+        return static_cast<uint32_t>(c - '0');
+    }
+    if (c >= 'a' && c <= 'f') {
+        return static_cast<uint32_t>(c - 'a' + HEX_BASE);
+    }
+    if (c >= 'A' && c <= 'F') {
+        return static_cast<uint32_t>(c - 'A' + HEX_BASE);
+    }
+    return HEX_DIGIT_INVALID;
+}
+
+static std::string SingleUrlDecode(const std::string& encoded)
+{
+    std::string decoded;
+    decoded.reserve(encoded.length());
+    for (size_t i = 0; i < encoded.length(); ++i) {
+        if (encoded[i] == URL_ESCAPE_CHAR && i + HEX_ESCAPE_LENGTH < encoded.length()) {
+            uint32_t digit1 = HexCharToDigit(encoded[i + 1]);
+            uint32_t digit2 = HexCharToDigit(encoded[i + 2]);
+            if (digit1 != HEX_DIGIT_INVALID && digit2 != HEX_DIGIT_INVALID) {
+                decoded += static_cast<char>((digit1 << HEX_SHIFT_BITS) | digit2);
+                i += HEX_ESCAPE_LENGTH;
+                continue;
+            }
+        }
+        decoded += encoded[i];
+    }
+    return decoded;
+}
+
+std::string UrlDecode(const std::string& encoded)
+{
+    std::string decoded = encoded;
+    std::string previous;
+    do {
+        previous = decoded;
+        decoded = SingleUrlDecode(previous);
+    } while (decoded != previous);
+    return decoded;
+}
 }
 
 IMPLEMENT_SINGLE_INSTANCE(DistributedSchedPermission);
@@ -229,7 +281,7 @@ int32_t DistributedSchedPermission::GetAccountInfo(const std::string& remoteNetw
         HILOGE("udid is empty");
         return ERR_NULL_OBJECT;
     }
-    if (!GetOsAccountData(accountInfo)) {
+    if (!GetOsAccountData(accountInfo, callerInfo.uid)) {
         HILOGE("Get Os accountId and userId fail.");
         return INVALID_PARAMETERS_ERR;
     }
@@ -252,26 +304,40 @@ int32_t DistributedSchedPermission::GetAccountInfo(const std::string& remoteNetw
     return  INVALID_PARAMETERS_ERR;
 }
 
-bool DistributedSchedPermission::GetOsAccountData(AccountInfo& dmsAccountInfo)
+bool DistributedSchedPermission::GetOsAccountData(AccountInfo& dmsAccountInfo, int32_t callerUid)
 {
 #ifdef OS_ACCOUNT_PART
-    std::vector<int32_t> ids;
-    ErrCode ret = AccountSA::OsAccountManager::QueryActiveOsAccountIds(ids);
-    if (ret != ERR_OK || ids.empty()) {
-        HILOGE("Get userId from active Os AccountIds fail, ret : %{public}d", ret);
-        return false;
+    if (callerUid >= 0) {
+        ErrCode ret = AccountSA::OsAccountManager::GetOsAccountLocalIdFromUid(callerUid, dmsAccountInfo.userId);
+        if (ret != ERR_OK || dmsAccountInfo.userId < 0) {
+            HILOGE("GetOsAccountLocalIdFromUid failed, ret=%{public}d, callerUid=%{public}d", ret, callerUid);
+            return false;
+        }
+    } else {
+        std::vector<int32_t> ids;
+        ErrCode ret = AccountSA::OsAccountManager::QueryActiveOsAccountIds(ids);
+        if (ret != ERR_OK || ids.empty()) {
+            HILOGE("QueryActiveOsAccountIds failed, ret=%{public}d", ret);
+            return false;
+        }
+        dmsAccountInfo.userId = ids[0];
     }
-    dmsAccountInfo.userId = ids[0];
 
-    AccountSA::OhosAccountInfo osAccountInfo;
-    ret = AccountSA::OhosAccountKits::GetInstance().GetOhosAccountInfo(osAccountInfo);
-    if (ret != 0 || osAccountInfo.uid_ == "") {
-        HILOGE("Get accountId from Ohos account info fail, ret: %{public}d.", ret);
-        return false;
+    std::string accountId = DmsUserAndAccountUtil::GetAccountIdByUserId(dmsAccountInfo.userId);
+    if (accountId.empty()) {
+        HILOGW("GetAccountIdByUserId empty, fallback to foreground OhosAccountInfo.");
+        AccountSA::OhosAccountInfo osAccountInfo;
+        ErrCode ret = AccountSA::OhosAccountKits::GetInstance().GetOhosAccountInfo(osAccountInfo);
+        if (ret != 0 || osAccountInfo.uid_ == "") {
+            HILOGE("Get accountId from Ohos account info fail, ret: %{public}d.", ret);
+            return false;
+        }
+        accountId = osAccountInfo.uid_;
     }
-    dmsAccountInfo.activeAccountId = osAccountInfo.uid_;
-    HILOGI("Get caller dmsAccountInfo OK, accountId %{public}s, userId %{public}s.",
-        GetAnonymStr(dmsAccountInfo.activeAccountId).c_str(), GetAnonymInt32(dmsAccountInfo.userId).c_str());
+    dmsAccountInfo.activeAccountId = accountId;
+    HILOGI("Get caller dmsAccountInfo OK, callerUid %{public}d, accountId %{public}s, userId %{public}d.",
+        static_cast<int32_t>(callerUid), GetAnonymStr(dmsAccountInfo.activeAccountId).c_str(),
+        dmsAccountInfo.userId);
 #endif
     return true;
 }
@@ -618,13 +684,22 @@ int32_t DistributedSchedPermission::CheckGetCallerPermission(const AAFwk::Want& 
 bool DistributedSchedPermission::IsFoundationCall() const
 {
     uint32_t accessToken = IPCSkeleton::GetCallingTokenID();
+    auto tokenType = AccessToken::AccessTokenKit::GetTokenTypeFlag(accessToken);
+    if (tokenType != AccessToken::ATokenTypeEnum::TOKEN_NATIVE) {
+        HILOGE("not foundation called, tokenType is not native");
+        return false;
+    }
     AccessToken::NativeTokenInfo nativeTokenInfo;
     int32_t result = AccessToken::AccessTokenKit::GetNativeTokenInfo(accessToken, nativeTokenInfo);
-    if (result == ERR_OK && nativeTokenInfo.processName == FOUNDATION_PROCESS_NAME) {
-        return true;
+    if (result != ERR_OK || nativeTokenInfo.processName != FOUNDATION_PROCESS_NAME) {
+        HILOGE("not foundation called, processName:%{private}s", nativeTokenInfo.processName.c_str());
+        return false;
     }
-    HILOGE("not foundation called, processName:%{private}s", nativeTokenInfo.processName.c_str());
-    return false;
+    if (IPCSkeleton::GetCallingUid() != FOUNDATION_UID) {
+        HILOGE("not foundation called, callingUid:%{public}d", IPCSkeleton::GetCallingUid());
+        return false;
+    }
+    return true;
 }
 
 bool DistributedSchedPermission::IsSceneBoardCall() const
@@ -673,6 +748,8 @@ int32_t DistributedSchedPermission::CheckPermissionAll(uint64_t accessToken, con
 
 void DistributedSchedPermission::MarkUriPermission(OHOS::AAFwk::Want& want, uint32_t accessToken)
 {
+    std::vector<std::string> uriVecPermission;
+    want.SetParam(PARAMS_URI, uriVecPermission);
     if ((want.GetFlags() & (Want::FLAG_AUTH_READ_URI_PERMISSION | Want::FLAG_AUTH_WRITE_URI_PERMISSION)) == 0) {
         return;
     }
@@ -684,7 +761,6 @@ void DistributedSchedPermission::MarkUriPermission(OHOS::AAFwk::Want& want, uint
     std::vector<std::string> uriVec = want.GetStringArrayParam(PARAMS_STREAM);
     std::string uriStr = want.GetUri().ToString();
     uriVec.emplace_back(uriStr);
-    std::vector<std::string> uriVecPermission;
     HILOGI("GrantUriPermission uriVec size: %{public}zu", uriVec.size());
     for (std::string str : uriVec) {
         Uri uri(str);
@@ -718,11 +794,16 @@ void DistributedSchedPermission::MarkUriPermission(OHOS::AAFwk::Want& want, uint
 
 bool DistributedSchedPermission::IsDistributedFile(const std::string& path) const
 {
-    if (path.compare(0, DISTRIBUTED_FILES_PATH.size(), DISTRIBUTED_FILES_PATH) == 0) {
-        return true;
+    std::string decodedPath = UrlDecode(path);
+    if (decodedPath.find("..") != std::string::npos) {
+        HILOGE("Path traversal detected: '..' in path");
+        return false;
     }
-    HILOGE("uri path is false.");
-    return false;
+    if (decodedPath.compare(0, DISTRIBUTED_FILES_PATH.size(), DISTRIBUTED_FILES_PATH) != 0) {
+        HILOGE("uri path is false.");
+        return false;
+    }
+    return true;
 }
 
 bool DistributedSchedPermission::VerifyPermission(uint64_t accessToken, const std::string& permissionName) const
@@ -998,6 +1079,20 @@ bool DistributedSchedPermission::CheckMinApiVersion(const AppExecFwk::AbilityInf
     return false;
 }
 
+bool DistributedSchedPermission::VerifySourceDeviceConnected(const CallerInfo& callerInfo) const
+{
+    if (callerInfo.sourceDeviceId.empty()) {
+        HILOGE("sourceDeviceId is empty, verification failed");
+        return false;
+    }
+    if (!DSchedTransportSoftbusAdapter::GetInstance().IsDeviceConnected(callerInfo.sourceDeviceId)) {
+        HILOGE("sourceDeviceId %{public}s is not in connected device list, verification failed",
+            GetAnonymStr(callerInfo.sourceDeviceId).c_str());
+        return false;
+    }
+    return true;
+}
+
 bool DistributedSchedPermission::CheckDeviceSecurityLevel(const std::string& srcDeviceId,
     const std::string& dstDeviceId) const
 {
@@ -1013,6 +1108,9 @@ bool DistributedSchedPermission::CheckDeviceSecurityLevel(const std::string& src
     }
     int32_t srcDeviceSecurityLevel = GetDeviceSecurityLevel(srcUdid);
     int32_t dstDeviceSecurityLevel = GetDeviceSecurityLevel(dstUdid);
+    HILOGI("srcLevel:%{public}d dstLevel:%{public}d srcDev:%{public}s dstDev:%{public}s",
+        srcDeviceSecurityLevel, dstDeviceSecurityLevel,
+        GetAnonymStr(srcDeviceId).c_str(), GetAnonymStr(dstDeviceId).c_str());
     if (srcDeviceSecurityLevel == DEFAULT_DEVICE_SECURITY_LEVEL ||
         srcDeviceSecurityLevel < dstDeviceSecurityLevel) {
         HILOGE("the device security of source device is lower");

@@ -38,18 +38,21 @@ ohos_shared_library("distributed_sdk") {
     boundary_sanitize = true
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
     integer_overflow = true
     ubsan = true
   }
 
   sources = [
-    "${dms_path}/interfaces/innerkits/distributed_event/src/dms_client.cpp",
-    "${dms_path}/interfaces/innerkits/distributed_event/src/dms_handler.cpp",
     "${dms_path}/interfaces/innerkits/distributed_event/src/dms_listener_stub.cpp",
+    "${dms_path}/interfaces/innerkits/distributed_event/src/dms_handler.cpp",
+    "${dms_path}/interfaces/innerkits/distributed_event/src/dms_client.cpp",
     "${dms_path}/interfaces/innerkits/distributed_event/src/dms_sa_client.cpp",
-    "${dms_path}/interfaces/innerkits/distributed_event/src/dms_static_capability.cpp",
   ]
+  if (!dmsfwk_disable_distributedsched_service) {
+    sources += [ "${dms_path}/interfaces/innerkits/distributed_event/src/dms_static_capability.cpp" ]
+  }
 
   public_configs = [
     ":dms_sdk_public_config",
@@ -62,16 +65,21 @@ ohos_shared_library("distributed_sdk") {
     "-Wl,-z,now",
   ]
 
+  cflags_cc = [ "-Oz" ]
+
   deps = [ "${dms_path}/frameworks/native/distributed_extension:distributed_extension_sa" ]
 
   external_deps = [
     "c_utils:utils",
-    "device_info_manager:distributed_device_profile_common",
     "hilog:libhilog",
     "ipc:ipc_core",
+    "safwk:system_ability_fwk",
     "samgr:samgr_proxy",
   ]
-  public_external_deps = [ "ability_runtime:ability_manager" ]
+  if (!dmsfwk_disable_distributedsched_service) {
+    external_deps += [ "device_info_manager:distributed_device_profile_common" ]
+  }
+  external_deps += [ "ability_runtime:ability_manager" ]
   subsystem_name = "ability"
   innerapi_tags = [ "platformsdk" ]
   part_name = "dmsfwk"

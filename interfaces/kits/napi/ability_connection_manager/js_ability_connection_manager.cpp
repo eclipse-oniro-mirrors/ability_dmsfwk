@@ -358,6 +358,11 @@ napi_value CreateBusinessError(napi_env env, int32_t errCode, bool isAsync = tru
 napi_value JsAbilityConnectionManager::CreateAbilityConnectionSession(napi_env env, napi_callback_info info)
 {
     HILOGI("called.");
+#ifdef DISABLE_DISTRIBUTEDSCHED_SERVICE
+    HILOGE("Distributed sched service disabled, returning CAPABILITY_NOT_SUPPORT.");
+    CreateBusinessError(env, CAPABILITY_NOT_SUPPORT_ERR);
+    return nullptr;
+#endif
     GET_PARAMS(env, info, ARG_COUNT_FOUR);
     napi_value result = nullptr;
     if (AbilityConnectionManager::GetInstance().IsMDMControl()) {
@@ -538,9 +543,15 @@ int32_t JsAbilityConnectionManager::JSToConnectOption(const napi_env &env, const
         HILOGW("Failed to unwrap needSendStream.");
     }
     // check start option/options
-    napi_value startOptionsVal;
-    if (napi_get_named_property(env, jsValue, "startOptions", &startOptionsVal) == napi_ok) {
-        UnwrapStartOptions(env, startOptionsVal, option);
+    bool hasStartOptions = false;
+    if (napi_has_named_property(env, jsValue, "startOptions", &hasStartOptions) == napi_ok && hasStartOptions) {
+        napi_value startOptionsVal;
+        if (napi_get_named_property(env, jsValue, "startOptions", &startOptionsVal) == napi_ok) {
+            if (!UnwrapStartOptions(env, startOptionsVal, option)) {
+                HILOGE("Failed to unwrap startOptions.");
+                return ERR_INVALID_PARAMETERS;
+            }
+        }
     }
     napi_value optionsVal;
     if (napi_get_named_property(env, jsValue, "options", &optionsVal) == napi_ok) {
@@ -749,7 +760,7 @@ napi_value JsAbilityConnectionManager::GetPeerInfoById(napi_env env, napi_callba
     PeerInfo peerInfo;
     int32_t ret = AbilityConnectionManager::GetInstance().getPeerInfoBySessionId(sessionId, peerInfo);
     if (ret != ERR_OK) {
-        HILOGE("get peerInfo failed!");
+        HILOGE("get peerInfo failed, ret: %{public}d (session may not exist or not connected)", ret);
         napi_value undefinedValue;
         napi_get_undefined(env, &undefinedValue);
         return undefinedValue;
@@ -1417,6 +1428,7 @@ napi_value JsAbilityConnectionManager::SendImage(napi_env env, napi_callback_inf
     if (!IsSystemApp()) {
         HILOGE("Permission verification failed.");
         CreateBusinessError(env, ERR_IS_NOT_SYSTEM_APP);
+        return nullptr;
     }
 
     napi_deferred deferred;
@@ -1504,6 +1516,7 @@ napi_value JsAbilityConnectionManager::CreateStream(napi_env env, napi_callback_
     if (!IsSystemApp()) {
         HILOGE("Permission verification failed.");
         CreateBusinessError(env, ERR_IS_NOT_SYSTEM_APP);
+        return nullptr;
     }
 
     napi_deferred deferred;
@@ -1527,6 +1540,7 @@ napi_value JsAbilityConnectionManager::CreateStream(napi_env env, napi_callback_
     StreamParams streamParam;
     if (!JsToStreamParam(env, argv[ARG_INDEX_ONE], streamParam)) {
         HILOGE("Failed to unwrap streamParam.");
+        napi_reject_deferred(env, deferred, CreateBusinessError(env, ERR_INVALID_PARAMETERS, false));
         return promise;
     }
 
@@ -1718,6 +1732,7 @@ napi_value JsAbilityConnectionManager::SetSurfaceId(napi_env env, napi_callback_
     if (!IsSystemApp()) {
         HILOGE("Permission verification failed.");
         CreateBusinessError(env, ERR_IS_NOT_SYSTEM_APP);
+        return nullptr;
     }
 
     GET_PARAMS(env, info, ARG_COUNT_THREE);
@@ -1766,19 +1781,21 @@ bool JsAbilityConnectionManager::JsToSurfaceParam(const napi_env &env, const nap
         HILOGE("Parameter verification failed.");
         return false;
     }
-
     if (!JsObjectToInt(env, jsValue, "width", surfaceParam.width)) {
         HILOGE("Unable to get width parameter.");
         return false;
     }
-
     if (!JsObjectToInt(env, jsValue, "height", surfaceParam.height)) {
         HILOGE("Unable to get height parameter.");
         return false;
     }
-
-    int32_t format = -1;
-    if (JsObjectToInt(env, jsValue, "format", format)) {
+    bool hasFormat = false;
+    if (napi_has_named_property(env, jsValue, "format", &hasFormat) == napi_ok && hasFormat) {
+        int32_t format = -1;
+        if (!JsObjectToInt(env, jsValue, "format", format)) {
+            HILOGE("format verification failed.");
+            return false;
+        }
         if (format < static_cast<int32_t>(VideoPixelFormat::UNKNOWN) ||
             format > static_cast<int32_t>(VideoPixelFormat::NV21)) {
             HILOGE("Invalid format value: %{public}d", format);
@@ -1786,7 +1803,6 @@ bool JsAbilityConnectionManager::JsToSurfaceParam(const napi_env &env, const nap
         }
         surfaceParam.format = static_cast<VideoPixelFormat>(format);
     }
-
     int32_t flip = -1;
     if (JsObjectToInt(env, jsValue, "flip", flip)) {
         if (flip < static_cast<int32_t>(FlipOptions::HORIZONTAL) ||
@@ -1796,11 +1812,13 @@ bool JsAbilityConnectionManager::JsToSurfaceParam(const napi_env &env, const nap
         }
         surfaceParam.flip = static_cast<FlipOptions>(flip);
     }
-
-    if (!JsObjectToInt(env, jsValue, "rotation", surfaceParam.rotation)) {
-        HILOGW("Unable to get rotation parameter.");
+    bool hasRotation = false;
+    if (napi_has_named_property(env, jsValue, "rotation", &hasRotation) == napi_ok && hasRotation) {
+        if (!JsObjectToInt(env, jsValue, "rotation", surfaceParam.rotation)) {
+            HILOGE("rotation verification failed.");
+            return false;
+        }
     }
-    
     return true;
 }
 
@@ -1810,6 +1828,7 @@ napi_value JsAbilityConnectionManager::GetSurfaceId(napi_env env, napi_callback_
     if (!IsSystemApp()) {
         HILOGE("Permission verification failed.");
         CreateBusinessError(env, ERR_IS_NOT_SYSTEM_APP);
+        return nullptr;
     }
 
     GET_PARAMS(env, info, ARG_COUNT_TWO);
@@ -1852,6 +1871,7 @@ napi_value JsAbilityConnectionManager::UpdateSurfaceParam(napi_env env, napi_cal
     if (!IsSystemApp()) {
         HILOGE("Permission verification failed.");
         CreateBusinessError(env, ERR_IS_NOT_SYSTEM_APP);
+        return nullptr;
     }
 
     GET_PARAMS(env, info, ARG_COUNT_TWO);
@@ -1889,6 +1909,7 @@ napi_value JsAbilityConnectionManager::DestroyStream(napi_env env, napi_callback
     if (!IsSystemApp()) {
         HILOGE("Permission verification failed.");
         CreateBusinessError(env, ERR_IS_NOT_SYSTEM_APP);
+        return nullptr;
     }
 
     GET_PARAMS(env, info, ARG_COUNT_ONE);
@@ -1919,6 +1940,7 @@ napi_value JsAbilityConnectionManager::StartStream(napi_env env, napi_callback_i
     if (!IsSystemApp()) {
         HILOGE("Permission verification failed.");
         CreateBusinessError(env, ERR_IS_NOT_SYSTEM_APP);
+        return nullptr;
     }
 
     GET_PARAMS(env, info, ARG_COUNT_ONE);
@@ -1949,6 +1971,7 @@ napi_value JsAbilityConnectionManager::StopStream(napi_env env, napi_callback_in
     if (!IsSystemApp()) {
         HILOGE("Permission verification failed.");
         CreateBusinessError(env, ERR_IS_NOT_SYSTEM_APP);
+        return nullptr;
     }
 
     GET_PARAMS(env, info, ARG_COUNT_ONE);

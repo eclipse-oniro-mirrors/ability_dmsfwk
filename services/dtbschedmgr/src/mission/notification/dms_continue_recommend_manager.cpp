@@ -134,7 +134,7 @@ void DMSContinueRecomMgr::PublishContinueRecommend(const MissionStatus& status, 
     auto typeStr = DmsContinueConditionMgr::GetInstance().TypeEnumToString(type);
     HILOGI("start, missionId: %{public}d, type: %{public}s", status.missionId, typeStr.c_str());
 
-    if (!DmsContinueConditionMgr::GetInstance().CheckSystemSendCondition() ||
+    if (!DmsContinueConditionMgr::GetInstance().CheckSystemSendCondition(status) ||
         !DmsContinueConditionMgr::GetInstance().CheckMissionSendCondition(status, type)) {
         HILOGE("CheckBroadcastCondition %{public}s failed! status: %{public}s",
             typeStr.c_str(), status.ToString().c_str());
@@ -231,7 +231,8 @@ bool DMSContinueRecomMgr::GetAvailableRecommendList(const std::string& bundleNam
         return false;
     }
     bool judgeAppIdExist =
-        BundleManagerInternal::GetSrcAppIdentifierVec(appProvisionInfo.appServiceCapabilities, srcAppIdentifierVec);
+        BundleManagerInternal::GetSrcAppIdentifierVec(appProvisionInfo.appServiceCapabilities,
+            srcAppIdentifierVec, bundleName);
     if (!judgeAppIdExist) {
         HILOGE("Get srcAppIdentifierVec failed.");
         return GetAvailableRecommendListInternal(bundleName, availableList, appProvisionInfo);

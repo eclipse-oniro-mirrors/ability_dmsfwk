@@ -34,6 +34,7 @@ ohos_shared_library("continuemanager_napi") {
     boundary_sanitize = true
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
     integer_overflow = true
     ubsan = true
@@ -53,6 +54,8 @@ ohos_shared_library("continuemanager_napi") {
     "-Wl,-z,now",
   ]
 
+  cflags_cc = [ "-Oz" ]
+
   deps = [
     "${dms_path}/common:distributed_sched_utils",
     "../../../innerkits/common:common_sdk",
@@ -63,17 +66,23 @@ ohos_shared_library("continuemanager_napi") {
     "ability_runtime:ability_context_native",
     "ability_runtime:abilitykit_native",
     "ability_runtime:napi_base_context",
+    "ability_runtime:napi_common",
     "ability_runtime:wantagent_innerkits",
     "cJSON:cjson",
     "c_utils:utils",
-    "device_manager:devicemanagersdk",
-    "device_security_level:dslm_sdk",
     "hilog:libhilog",
     "ipc:ipc_core",
     "napi:ace_napi",
+    "node:node_header_notice",
     "resource_management:global_resmgr",
     "samgr:samgr_proxy",
   ]
+  if (!dmsfwk_disable_distributedsched_service) {
+    external_deps += [
+      "device_manager:devicemanagersdk",
+      "device_security_level:dslm_sdk",
+    ]
+  }
 
   relative_install_dir = "module/app/ability"
   subsystem_name = "ability"

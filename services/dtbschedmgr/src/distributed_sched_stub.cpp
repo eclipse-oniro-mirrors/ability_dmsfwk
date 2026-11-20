@@ -48,6 +48,7 @@
 
 #include "mission/distributed_sched_mission_manager.h"
 #include "mission/dsched_sync_e2e.h"
+#include "mission/mission_loader.h"
 #include "mission/notification/dms_continue_recv_manager.h"
 #include "mission/mission_info_converter.h"
 #include "mission/snapshot_converter.h"
@@ -83,6 +84,7 @@ DistributedSchedStub::DistributedSchedStub()
 {
     InitExtendedLocalFuncsInner();
     InitLocalFuncsInner();
+    InitLocalIntentInner();
     InitRemoteFuncsInner();
 }
 
@@ -187,6 +189,14 @@ void DistributedSchedStub::InitLocalMissionManagerInner()
         &DistributedSchedStub::ContinueStateCallbackUnRegister;
 }
 
+void DistributedSchedStub::InitLocalIntentInner()
+{
+    localFuncsMap_[static_cast<uint32_t>(IDSchedInterfaceCode::START_REMOTE_INTENT)] =
+        &DistributedSchedStub::StartRemoteIntentInner;
+    localFuncsMap_[static_cast<uint32_t>(IDSchedInterfaceCode::SEND_INTENT_RESULT)] =
+        &DistributedSchedStub::SendIntentResultInner;
+}
+
 void DistributedSchedStub::InitRemoteFuncsInner()
 {
     remoteFuncsMap_[static_cast<uint32_t>(IDSchedInterfaceCode::START_ABILITY_FROM_REMOTE)] =
@@ -278,6 +288,7 @@ int32_t DistributedSchedStub::StartRemoteAbilityInner(MessageParcel& data, Messa
         HILOGW("START_ABILITY want readParcelable failed!");
         return ERR_NULL_OBJECT;
     }
+    want->AdoptAllLegacyFd(AAFwk::FdTraversalMode::RECURSIVE);
     DistributedSchedPermission::GetInstance().RemoveRemoteObjectFromWant(want);
     int32_t callerUid = 0;
     PARCEL_READ_HELPER(data, Int32, callerUid);
@@ -866,9 +877,12 @@ int32_t DistributedSchedStub::IsMDMControlInner(MessageParcel& data, MessageParc
         HILOGE("check permission failed!");
         return DMS_PERMISSION_DENIED;
     }
-    bool isMDMControl = DmsKvSyncE2E::GetInstance()->IsMDMControl();
-    HILOGI("isMDMControl = %{public}d", isMDMControl);
-    PARCEL_WRITE_REPLY_NOERROR(reply, Bool, isMDMControl);
+    int32_t callingUid = IPCSkeleton::GetCallingUid();
+    HILOGI("callingUid = %{public}d", callingUid);
+
+    bool isControlled = DistributedSchedService::GetInstance().CheckMDMControlByUid(callingUid);
+    PARCEL_WRITE_REPLY_NOERROR(reply, Bool, isControlled);
+    return ERR_OK;
 }
 
 bool DistributedSchedStub::IsNewCollabVersion(const std::string& remoteDeviceId)
@@ -912,6 +926,7 @@ int32_t DistributedSchedStub::StartContinuationInner(MessageParcel& data, Messag
         HILOGW("want readParcelable failed!");
         return ERR_NULL_OBJECT;
     }
+    want->AdoptAllLegacyFd(AAFwk::FdTraversalMode::RECURSIVE);
     DistributedSchedPermission::GetInstance().RemoveRemoteObjectFromWant(want);
     int32_t missionId = data.ReadInt32();
     int32_t callerUid = data.ReadInt32();
@@ -1014,6 +1029,7 @@ int32_t DistributedSchedStub::ConnectRemoteAbilityInner(MessageParcel& data, Mes
         HILOGW("want readParcelable failed!");
         return ERR_NULL_OBJECT;
     }
+    want->AdoptAllLegacyFd(AAFwk::FdTraversalMode::RECURSIVE);
     DistributedSchedPermission::GetInstance().RemoveRemoteObjectFromWant(want);
     sptr<IRemoteObject> connect = data.ReadRemoteObject();
     int32_t callerUid = 0;
@@ -1024,6 +1040,7 @@ int32_t DistributedSchedStub::ConnectRemoteAbilityInner(MessageParcel& data, Mes
     PARCEL_READ_HELPER(data, Uint32, accessToken);
     HILOGD("get callerUid = %{public}d, callerPid = %{public}d, AccessTokenID = %{private}s", callerUid, callerPid,
         GetAnonymStr(std::to_string(accessToken)).c_str());
+    DistributedSchedPermission::GetInstance().MarkUriPermission(*want, accessToken);
     int32_t result = ConnectRemoteAbility(*want, connect, callerUid, callerPid, accessToken);
     ReportEvent(*want, BehaviorEvent::CONNECT_REMOTE_ABILITY, result, callerUid);
     HILOGI("result = %{public}d", result);
@@ -1182,8 +1199,11 @@ int32_t DistributedSchedStub::GetMissionInfosInner(MessageParcel& data, MessageP
     std::vector<MissionInfo> missionInfos;
     int32_t result = GetMissionInfos(Str16ToStr8(deviceId), numMissions, missionInfos);
     HILOGI("result = %{public}d", result);
-    if (result == ERR_NONE) {
-        result = MissionInfoConverter::WriteMissionInfosToParcel(reply, missionInfos) ? ERR_NONE : ERR_FLATTEN_OBJECT;
+    auto& loader = MissionLoader::GetInstance();
+    if (loader.Load() && loader.WriteMissionInfosToParcel) {
+        if (result == ERR_NONE) {
+            result = loader.WriteMissionInfosToParcel(reply, missionInfos);
+        }
     }
     return result;
 }
@@ -1219,9 +1239,15 @@ int32_t DistributedSchedStub::GetRemoteMissionSnapshotInfoInner(MessageParcel& d
         return ERR_NULL_OBJECT;
     }
     std::unique_ptr<Snapshot> snapshotPtr = make_unique<Snapshot>();
-    SnapshotConverter::ConvertToSnapshot(*missionSnapshotPtr, snapshotPtr);
-    DistributedSchedMissionManager::GetInstance().EnqueueCachedSnapshotInfo(uuid,
-        missionId, std::move(snapshotPtr));
+    auto& loader = MissionLoader::GetInstance();
+    if (loader.Load()) {
+        if (loader.ConvertToSnapshot) {
+            loader.ConvertToSnapshot(*missionSnapshotPtr, snapshotPtr);
+        }
+        if (loader.MissionEnqueueCachedSnapshotInfo) {
+            loader.MissionEnqueueCachedSnapshotInfo(uuid, missionId, snapshotPtr.release());
+        }
+    }
     return ERR_NONE;
 }
 
@@ -1442,9 +1468,12 @@ int32_t DistributedSchedStub::StartSyncMissionsFromRemoteInner(MessageParcel& da
     if (!reply.WriteInt32(VERSION)) {
         return ERR_FLATTEN_OBJECT;
     }
-    if (!DstbMissionInfo::WriteDstbMissionInfosToParcel(reply, missionInfos)) {
-        HILOGE("write mission info failed!");
-        return ERR_FLATTEN_OBJECT;
+    auto& loader = MissionLoader::GetInstance();
+    if (loader.Load() && loader.WriteDstbMissionInfosToParcel) {
+        if (!loader.WriteDstbMissionInfosToParcel(reply, missionInfos)) {
+            HILOGE("write mission info failed!");
+            return ERR_FLATTEN_OBJECT;
+        }
     }
     return ERR_NONE;
 }
@@ -1485,8 +1514,11 @@ int32_t DistributedSchedStub::NotifyMissionsChangedFromRemoteInner(MessageParcel
     int32_t version = data.ReadInt32();
     HILOGD("version is %{public}d", version);
     std::vector<DstbMissionInfo> missionInfos;
-    if (!DstbMissionInfo::ReadDstbMissionInfosFromParcel(data, missionInfos)) {
-        return ERR_FLATTEN_OBJECT;
+    auto& loader = MissionLoader::GetInstance();
+    if (loader.Load() && loader.ReadDstbMissionInfosFromParcel) {
+        if (!loader.ReadDstbMissionInfosFromParcel(data, missionInfos)) {
+            return ERR_FLATTEN_OBJECT;
+        }
     }
     CallerInfo callerInfo;
     callerInfo.sourceDeviceId = data.ReadString();
@@ -1593,6 +1625,7 @@ int32_t DistributedSchedStub::StartRemoteAbilityByCallInner(MessageParcel& data,
         HILOGW("want readParcelable failed!");
         return ERR_NULL_OBJECT;
     }
+    want->AdoptAllLegacyFd(AAFwk::FdTraversalMode::RECURSIVE);
     DistributedSchedPermission::GetInstance().RemoveRemoteObjectFromWant(want);
     sptr<IRemoteObject> connect = data.ReadRemoteObject();
     int32_t callerUid = 0;
@@ -1601,6 +1634,7 @@ int32_t DistributedSchedStub::StartRemoteAbilityByCallInner(MessageParcel& data,
     PARCEL_READ_HELPER(data, Int32, callerPid);
     uint32_t accessToken = 0;
     PARCEL_READ_HELPER(data, Uint32, accessToken);
+    DistributedSchedPermission::GetInstance().MarkUriPermission(*want, accessToken);
     int32_t result = StartRemoteAbilityByCall(*want, connect, callerUid, callerPid, accessToken);
     ReportEvent(*want, BehaviorEvent::START_REMOTE_ABILITY_BYCALL, result, callerUid);
     HILOGI("result = %{public}d", result);
@@ -1770,6 +1804,7 @@ int32_t DistributedSchedStub::StartRemoteFreeInstallInner(MessageParcel& data, M
         HILOGE("want readParcelable failed!");
         return ERR_NULL_OBJECT;
     }
+    want->AdoptAllLegacyFd(AAFwk::FdTraversalMode::RECURSIVE);
     DistributedSchedPermission::GetInstance().RemoveRemoteObjectFromWant(want);
     int32_t callerUid = 0;
     int32_t requestCode = 0;
@@ -1884,6 +1919,7 @@ int32_t DistributedSchedStub::StopRemoteExtensionAbilityInner(MessageParcel& dat
         HILOGW("Stop reomte extension ability want readParcelable failed!");
         return ERR_NULL_OBJECT;
     }
+    want->AdoptAllLegacyFd(AAFwk::FdTraversalMode::RECURSIVE);
     DistributedSchedPermission::GetInstance().RemoveRemoteObjectFromWant(want);
     int32_t callerUid = 0;
     PARCEL_READ_HELPER(data, Int32, callerUid);
@@ -2005,5 +2041,76 @@ int32_t DistributedSchedStub::NotifyAbilityLifecycleChangedFromRemoteAdapterInne
     return ERR_OK;
 }
 #endif
+
+int32_t DistributedSchedStub::StartRemoteIntentInner(MessageParcel& data, MessageParcel& reply)
+{
+    if (!DistributedSchedPermission::GetInstance().IsFoundationCall()) {
+        return DMS_PERMISSION_DENIED;
+    }
+    std::shared_ptr<AAFwk::Want> want(data.ReadParcelable<AAFwk::Want>());
+    if (want == nullptr) {
+        HILOGE("StartRemoteIntentInner want read failed");
+        return ERR_NULL_OBJECT;
+    }
+    want->AdoptAllLegacyFd(AAFwk::FdTraversalMode::RECURSIVE);
+    DistributedSchedPermission::GetInstance().RemoveRemoteObjectFromWant(want);
+    std::string moduleName = data.ReadString();
+    want->SetModuleName(moduleName);
+    int32_t callerUid = 0;
+    PARCEL_READ_HELPER(data, Int32, callerUid);
+    uint64_t requestCode = 0;
+    PARCEL_READ_HELPER(data, Uint64, requestCode);
+    uint32_t accessToken = 0;
+    PARCEL_READ_HELPER(data, Uint32, accessToken);
+    uint32_t specifyTokenId = 0;
+    PARCEL_READ_HELPER(data, Uint32, specifyTokenId);
+    sptr<IRemoteObject> resultCallback = data.ReadRemoteObject();
+    DistributedSchedPermission::GetInstance().MarkUriPermission(*want, accessToken);
+
+    IntentCallerInfo callerInfo;
+    callerInfo.callerUid = callerUid;
+    callerInfo.requestCode = requestCode;
+    callerInfo.accessToken = accessToken;
+    callerInfo.specifyTokenId = specifyTokenId;
+    HILOGI("requestCode=%{public}" PRIu64 ", accessToken=%{private}s", requestCode,
+        GetAnonymStr(std::to_string(accessToken)).c_str());
+
+    int32_t result = StartRemoteIntent(*want, callerInfo, resultCallback);
+    PARCEL_WRITE_REPLY_NOERROR(reply, Int32, result);
+    return ERR_OK;
+}
+
+int32_t DistributedSchedStub::SendIntentResultInner(MessageParcel& data, MessageParcel& reply)
+{
+    std::shared_ptr<AAFwk::Want> want(data.ReadParcelable<AAFwk::Want>());
+    if (want == nullptr) {
+        HILOGE("Read want failed");
+        return ERR_NULL_OBJECT;
+    }
+    want->AdoptAllLegacyFd(AAFwk::FdTraversalMode::RECURSIVE);
+
+    int32_t callerUid = 0;
+    PARCEL_READ_HELPER(data, Int32, callerUid);
+    uint64_t requestCode = 0;
+    PARCEL_READ_HELPER(data, Uint64, requestCode);
+    uint32_t accessToken = 0;
+    PARCEL_READ_HELPER(data, Uint32, accessToken);
+    uint32_t specifyTokenId = 0;
+    PARCEL_READ_HELPER(data, Uint32, specifyTokenId);
+
+    std::string msg = data.ReadString();
+
+    IntentCallerInfo callerInfo;
+    callerInfo.callerUid = callerUid;
+    callerInfo.requestCode = requestCode;
+    callerInfo.accessToken = accessToken;
+    callerInfo.specifyTokenId = specifyTokenId;
+    HILOGI("requestCode=%{public}" PRIu64, requestCode);
+
+    int32_t result = SendIntentResult(*want, callerInfo, msg);
+    PARCEL_WRITE_REPLY_NOERROR(reply, Int32, result);
+    return ERR_OK;
+}
+
 } // namespace DistributedSchedule
 } // namespace OHOS

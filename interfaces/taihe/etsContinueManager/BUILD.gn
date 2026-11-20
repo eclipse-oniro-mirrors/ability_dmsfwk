@@ -43,12 +43,14 @@ ohos_taihe("run_continueManager_taihe") {
   ]
 }
 
-taihe_shared_library("continueManager_so") {
+taihe_shared_library("continueManager_ani") {
+  shlib_type = "ani"
   branch_protector_ret = "pac_ret"
   sanitize = {
     boundary_sanitize = true
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
     integer_overflow = true
     ubsan = true
@@ -88,13 +90,18 @@ taihe_shared_library("continueManager_so") {
     "av_codec:native_media_codecbase",
     "cJSON:cjson",
     "c_utils:utils",
-    "dsoftbus:softbus_client",
     "hilog:libhilog",
     "image_framework:image",
     "image_framework:image_taihe",
     "ipc:ipc_core",
+    "media_foundation:media_foundation",
+    "node:node_header_notice",
     "samgr:samgr_proxy",
+    "eventhandler:libeventhandler",
   ]
+  if (!dmsfwk_disable_distributedsched_service) {
+    external_deps += [ "dsoftbus:softbus_client" ]
+  }
 }
 
 generate_static_abc("continueManager_taihe_abc") {
@@ -113,9 +120,9 @@ ohos_prebuilt_etc("continueManager_etc") {
   deps = [ ":continueManager_taihe_abc" ]
 }
 
-group("continueManager_ani") {
+group("continueManager_target") {
   deps = [
     ":continueManager_etc",
-    ":continueManager_so",
+    ":continueManager_ani",
   ]
 }

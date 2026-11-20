@@ -16,11 +16,16 @@ import("//build/ohos_var.gni")
 import("../dmsfwk.gni")
 
 ohos_shared_library("distributed_sched_utils") {
+  branch_protector_ret = "pac_ret"
+
   sanitize = {
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
   }
+
+  cflags_cc = [ "-Oz" ]
 
   include_dirs = [
     "${dms_path}/common/include",
@@ -39,7 +44,6 @@ ohos_shared_library("distributed_sched_utils") {
     "config_policy:configpolicy_util",
     "hilog:libhilog",
     "image_framework:image_native",
-    "ipc:ipc_single",
   ]
 
   install_images = [ system_base_dir ]

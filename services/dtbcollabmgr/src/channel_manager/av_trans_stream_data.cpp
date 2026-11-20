@@ -35,6 +35,10 @@ const AVTransStreamDataExt& AVTransStreamData::GetStreamDataExt() const
 cJSON* AVTransStreamData::SerializeStreamDataExt() const
 {
     cJSON* root = cJSON_CreateObject();
+    if (root == nullptr) {
+        HILOGE("create json object failed");
+        return nullptr;
+    }
     WriteExtFlagToJson(root);
     WriteExtIndexToJson(root);
     switch (ext_.flag_) {
@@ -93,6 +97,10 @@ inline void AVTransStreamData::WriteExtSendEncodeTToJson(cJSON* root) const
 inline void AVTransStreamData::WriteExtPixelMapPackOptionToJson(cJSON* root) const
 {
     cJSON* pixelMapJson = cJSON_CreateObject();
+    if (pixelMapJson == nullptr) {
+        HILOGE("create json object failed");
+        return;
+    }
     cJSON_AddNumberToObject(pixelMapJson, "quality", ext_.pixelMapOption_.quality);
     cJSON_AddNumberToObject(pixelMapJson, "width", ext_.pixelMapOption_.width);
     cJSON_AddNumberToObject(pixelMapJson, "height", ext_.pixelMapOption_.height);
@@ -102,18 +110,22 @@ inline void AVTransStreamData::WriteExtPixelMapPackOptionToJson(cJSON* root) con
 inline void AVTransStreamData::WriteExtSurfaceParamToJson(cJSON* root) const
 {
     cJSON* surfaceParamJson = cJSON_CreateObject();
+    if (surfaceParamJson == nullptr) {
+        HILOGE("create json object failed");
+        return;
+    }
     cJSON_AddNumberToObject(surfaceParamJson, "rotate", static_cast<uint32_t>(ext_.surfaceParam_.rotate));
     cJSON_AddNumberToObject(surfaceParamJson, "filp", static_cast<uint32_t>(ext_.surfaceParam_.filp));
     cJSON_AddItemToObject(root, "surface_param", surfaceParamJson);
 }
 
-int32_t AVTransStreamData::DeserializeStreamDataExt(const char* data)
+int32_t AVTransStreamData::DeserializeStreamDataExt(const char* data, uint32_t len)
 {
-    if (data == nullptr) {
-        HILOGE("empty data");
+    if (data == nullptr || len == 0) {
+        HILOGE("invalid data or length");
         return NULL_POINTER_ERROR;
     }
-    cJSON* root = cJSON_Parse(data);
+    cJSON* root = cJSON_ParseWithLength(data, len);
     if (root == nullptr) {
         HILOGE("parse recv data ext failed");
         return PARSE_AV_TRANS_STREAM_EXT_FAILED;

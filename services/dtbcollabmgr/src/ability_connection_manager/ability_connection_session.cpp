@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025 Huawei Device Co., Ltd.
+ * Copyright (c) 2024-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -56,6 +56,10 @@ constexpr int32_t DEFAULT_INSTANCE_ID = 0;
 constexpr int32_t HEX_WIDTH = 2;
 constexpr char FILL_CHAR = '0';
 constexpr int32_t WAIT_FOR_CONNECT = 11;
+constexpr int32_t BIND_RETRY_INTERVAL = 100;
+constexpr int32_t MAX_BIND_RETRY_TIME = 1000;
+constexpr int32_t MAX_RETRY_TIMES = 10;
+constexpr int32_t MS_TO_US = 1000;
 }
 
 AbilityConnectionSession::AbilityConnectionSession(int32_t sessionId, std::string serverSocketName,
@@ -380,11 +384,39 @@ ConnectErrorCode AbilityConnectionSession::ConvertToConnectErrorCode(int32_t col
 int32_t AbilityConnectionSession::RequestReceiveFileChannelConnection()
 {
     HILOGI("notify the peer end bind file.");
-    int32_t ret = SendMessage(localSocketName_, MessageType::CONNECT_FILE_CHANNEL);
-    if (ret != ERR_OK) {
+
+    int32_t ret = ERR_OK;
+    int retryCount = 0;
+
+    do {
+        ret = SendMessageSync(localSocketName_, MessageType::CONNECT_FILE_CHANNEL);
+        if (ret == ERR_OK) {
+            HILOGI("notify file channel connection success");
+            return ret;
+        }
+
         HILOGE("Failed to notify the file channel connection, ret = %{public}d", ret);
-        NotifyAppConnectResult(false);
-    }
+
+        if (ret != NO_CONNECTED_SOCKET_ID) {
+            NotifyAppConnectResult(false);
+            return ret;
+        }
+
+        if (retryCount * BIND_RETRY_INTERVAL >= MAX_BIND_RETRY_TIME) {
+            HILOGE("request file channel failed after max retry time %{public}d ms",
+                MAX_BIND_RETRY_TIME);
+            NotifyAppConnectResult(false);
+            return ret;
+        }
+
+        HILOGI("request file channel failed, retrying after %{public}d ms, retry %{public}d",
+            BIND_RETRY_INTERVAL, retryCount + 1);
+
+        usleep(BIND_RETRY_INTERVAL * MS_TO_US);
+        retryCount++;
+    } while (retryCount < MAX_RETRY_TIMES);
+
+    NotifyAppConnectResult(false);
     return ret;
 }
 
@@ -405,7 +437,7 @@ void AbilityConnectionSession::NotifyPeerSessionConnected()
 void AbilityConnectionSession::NotifyAppConnectResult(bool isConnected,
     const ConnectErrorCode errorCode, const std::string& reason)
 {
-    HILOGE("notify result from self %{public}d", sessionId_);
+    HILOGI("notify result from self %{public}d", sessionId_);
     ConnectResult connectResult(isConnected, errorCode, reason);
     if (isConnected) {
         connectResult.sessionId = sessionId_;
@@ -455,9 +487,9 @@ int32_t AbilityConnectionSession::HandleDisconnect()
     return ERR_OK;
 }
 
-int32_t AbilityConnectionSession::SendMessage(const std::string& msg, const MessageType& messageType)
+int32_t AbilityConnectionSession::PrepareSendMessage(const std::string& msg,
+    int32_t& channelId, std::shared_ptr<AVTransDataBuffer>& sendBuffer, const MessageType& messageType)
 {
-    HILOGI("called.");
     auto sendData = std::make_shared<AVTransDataBuffer>(msg.length() + 1);
     int32_t ret = memcpy_s(sendData->Data(), sendData->Capacity(), msg.c_str(), msg.length());
     if (ret != ERR_OK) {
@@ -466,18 +498,20 @@ int32_t AbilityConnectionSession::SendMessage(const std::string& msg, const Mess
     }
 
     uint32_t totalLen = sendData->Size() + MessageDataHeader::HEADER_LEN;
-
     MessageDataHeader headerPara(PROTOCOL_VERSION, static_cast<uint32_t>(messageType), totalLen);
     auto headerBuffer = headerPara.Serialize();
-    auto sendBuffer = std::make_shared<AVTransDataBuffer>(totalLen);
+
+    sendBuffer = std::make_shared<AVTransDataBuffer>(totalLen);
     uint8_t* header = sendBuffer->Data();
 
-    if (memcpy_s(header, sendBuffer->Size(), headerBuffer->Data(), MessageDataHeader::HEADER_LEN) != ERR_OK) {
+    if (memcpy_s(header, sendBuffer->Size(),
+        headerBuffer->Data(), MessageDataHeader::HEADER_LEN) != ERR_OK) {
         HILOGE("Write header failed");
         return WRITE_SESSION_HEADER_FAILED;
     }
 
-    ret = memcpy_s(header + MessageDataHeader::HEADER_LEN, sendBuffer->Size() - MessageDataHeader::HEADER_LEN,
+    ret = memcpy_s(header + MessageDataHeader::HEADER_LEN,
+        sendBuffer->Size() - MessageDataHeader::HEADER_LEN,
         sendData->Data(), sendData->Size());
     if (ret != ERR_OK) {
         HILOGE("Write data failed");
@@ -491,8 +525,41 @@ int32_t AbilityConnectionSession::SendMessage(const std::string& msg, const Mess
         return ret;
     }
 
-    int32_t channelId = transChannelInfo.channelId;
+    channelId = transChannelInfo.channelId;
+    return ERR_OK;
+}
+
+int32_t AbilityConnectionSession::SendMessage(const std::string& msg, const MessageType& messageType)
+{
+    HILOGI("called.");
+    int32_t channelId = INVALID_CHANNEL_ID;
+    std::shared_ptr<AVTransDataBuffer> sendBuffer;
+
+    int32_t ret = PrepareSendMessage(msg, channelId, sendBuffer, messageType);
+    if (ret != ERR_OK) {
+        return ret;
+    }
+
     ret = ChannelManager::GetInstance().SendMessage(channelId, sendBuffer);
+    if (ret != ERR_OK) {
+        HILOGE("send message failed, channelId is %{public}d", channelId);
+        return ret;
+    }
+    return ERR_OK;
+}
+
+int32_t AbilityConnectionSession::SendMessageSync(const std::string& msg, const MessageType& messageType)
+{
+    HILOGI("called.");
+    int32_t channelId = INVALID_CHANNEL_ID;
+    std::shared_ptr<AVTransDataBuffer> sendBuffer;
+
+    int32_t ret = PrepareSendMessage(msg, channelId, sendBuffer, messageType);
+    if (ret != ERR_OK) {
+        return ret;
+    }
+
+    ret = ChannelManager::GetInstance().SendMessageSync(channelId, sendBuffer);
     if (ret != ERR_OK) {
         HILOGE("send message failed, channelId is %{public}d", channelId);
         return ret;
@@ -1155,8 +1222,14 @@ int32_t AbilityConnectionSession::ConnectStreamChannel()
         return ERR_OK;
     }
 
-    std::thread task([this, info]() {
-        DoConnectStreamChannel(info.channelId);
+    std::weak_ptr<AbilityConnectionSession> weakSelf = shared_from_this();
+    std::thread task([weakSelf, info]() {
+        auto self = weakSelf.lock();
+        if (self == nullptr) {
+            HILOGI("session released, skip connect stream channel.");
+            return;
+        }
+        self->DoConnectStreamChannel(info.channelId);
     });
     task.detach();
     return ERR_OK;
@@ -1309,6 +1382,10 @@ void AbilityConnectionSession::OnMessageReceived(int32_t channelId, const std::s
         return;
     }
     uint8_t *data = dataBuffer->Data();
+    if (dataBuffer->Size() < MessageDataHeader::HEADER_LEN) {
+        HILOGE("dataBuffer is less than header size.");
+        return;
+    }
     auto headerPara = MessageDataHeader::Deserialize(data, dataBuffer->Size());
     if (!headerPara) {
         HILOGE("read session header from buffer failed");
@@ -1318,9 +1395,15 @@ void AbilityConnectionSession::OnMessageReceived(int32_t channelId, const std::s
         dataBuffer->Size() - MessageDataHeader::HEADER_LEN);
     HILOGI("headerPara type is %{public}d", headerPara->dataType_);
     // common handler
-    auto handler = [this, msg](uint32_t dataType) {
-        auto iter = messageHandlerMap_.find(dataType);
-        if (iter != messageHandlerMap_.end()) {
+    std::weak_ptr<AbilityConnectionSession> weakSelf = shared_from_this();
+    auto handler = [weakSelf, msg](uint32_t dataType) {
+        auto self = weakSelf.lock();
+        if (self == nullptr) {
+            HILOGI("session released, skip message handler.");
+            return;
+        }
+        auto iter = self->messageHandlerMap_.find(dataType);
+        if (iter != self->messageHandlerMap_.end()) {
             iter->second(msg);
         } else {
             HILOGE("unhandled code!");
@@ -1407,6 +1490,10 @@ void AbilityConnectionSession::ExeuteMessageEventCallback(const std::string msg)
     // bi-channel need wait
     {
         std::unique_lock<std::mutex> lock(connectionMutex_);
+        if (sessionStatus_ == SessionStatus::UNCONNECTED) {
+            HILOGI("The link has been disconnected.");
+            return;
+        }
         bool isConnected = connectionCondition_.wait_for(
             lock,
             std::chrono::seconds(WAIT_FOR_CONNECT),
@@ -1418,11 +1505,18 @@ void AbilityConnectionSession::ExeuteMessageEventCallback(const std::string msg)
         }
     }
     HILOGI("start to add msg callback to handler");
+    std::unique_lock<std::mutex> lock(eventMutex_);
+    if (eventHandler_ == nullptr) {
+        HILOGE("eventHandler is nullptr");
+        return;
+    }
     if (listener != nullptr) {
         HILOGI("handler sessionListener");
         listener->OnMessage(sessionId_, msg);
         auto func = [listener, msg, this]() {
+            HILOGI("onMessage begin");
             listener->OnMessage(sessionId_, msg);
+            HILOGI("onMessage end");
         };
         eventHandler_->PostTask(func, AppExecFwk::EventQueue::Priority::LOW);
     } else {
@@ -1430,7 +1524,9 @@ void AbilityConnectionSession::ExeuteMessageEventCallback(const std::string msg)
         callbackInfo.sessionId = sessionId_;
         callbackInfo.msg = msg;
         auto func = [callbackInfo, this]() mutable {
+            HILOGI("exeuteEventCallback begin");
             ExeuteEventCallback(EVENT_RECEIVE_MESSAGE, callbackInfo);
+            HILOGI("exeuteEventCallback end");
         };
         eventHandler_->PostTask(func, AppExecFwk::EventQueue::Priority::LOW);
     }
@@ -1520,6 +1616,10 @@ void AbilityConnectionSession::OnBytesReceived(int32_t channelId, const std::sha
     // bi-channel need wait
     {
         std::unique_lock<std::mutex> lock(connectionMutex_);
+        if (sessionStatus_ == SessionStatus::UNCONNECTED) {
+            HILOGI("The link has been disconnected.");
+            return;
+        }
         bool isConnected = connectionCondition_.wait_for(
             lock,
             std::chrono::seconds(WAIT_FOR_CONNECT),
@@ -1602,7 +1702,9 @@ void AbilityConnectionSession::SetTimeOut(int32_t time)
 {
     HILOGI("called.");
     auto func = [this]() {
+        HILOGI("release begin");
         Release();
+        HILOGI("release end");
     };
     if (eventHandler_ == nullptr) {
         HILOGE("eventHandler_ is nullptr");
@@ -1636,16 +1738,18 @@ bool AbilityConnectionSession::IsConnected()
 void AbilityConnectionSession::FinishSessionConnect()
 {
     HILOGI("finish %{public}d connect callback", sessionId_);
-    std::lock_guard<std::shared_mutex> sessionStatusLock(sessionMutex_);
-    sessionStatus_ = SessionStatus::CONNECTED;
+    {
+        std::lock_guard<std::shared_mutex> sessionStatusLock(sessionMutex_);
+        sessionStatus_ = SessionStatus::CONNECTED;
+    }
+    std::lock_guard<std::mutex> connectionLock(connectionMutex_);
     connectionCondition_.notify_all();
 }
-
 void AbilityConnectionSession::ExeuteConnectCallback(const ConnectResult& result)
 {
     HILOGI("called.");
     auto task = [this, result]() {
-        HILOGI("execute connect callback task.");
+        HILOGI("exeuteConnectCallback begin");
         if (connectCallback_ == nullptr) {
             HILOGE("connect callback is nullptr.");
             return;
@@ -1657,6 +1761,7 @@ void AbilityConnectionSession::ExeuteConnectCallback(const ConnectResult& result
         if (!result.isConnected) {
             Release();
         }
+        HILOGI("exeuteConnectCallback end");
     };
     std::unique_lock<std::mutex> lock(eventMutex_);
     if (eventHandler_ == nullptr) {

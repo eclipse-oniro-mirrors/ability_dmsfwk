@@ -24,6 +24,11 @@ config("abilityconnectionmanager_napi_public_config") {
     "${dms_path}/services/dtbcollabmgr/include/av_trans_stream_provider",
     "${dms_path}/services/dtbcollabmgr/include/channel_manager",
   ]
+
+  defines = []
+  if (dmsfwk_disable_distributedsched_service) {
+    defines += [ "DISABLE_DISTRIBUTEDSCHED_SERVICE" ]
+  }
 }
 
 ohos_shared_library("abilityconnectionmanager_napi") {
@@ -31,8 +36,11 @@ ohos_shared_library("abilityconnectionmanager_napi") {
   sanitize = {
     cfi = true
     cfi_cross_dso = true
+    cfi_no_nvcall = true
     debug = false
   }
+
+  cflags_cc = [ "-Oz" ]
 
   install_enable = true
 
@@ -49,6 +57,7 @@ ohos_shared_library("abilityconnectionmanager_napi") {
   ]
 
   external_deps = [
+    "ability_runtime:ability_connect_callback_stub",
     "ability_runtime:ability_context_native",
     "ability_runtime:abilitykit_native",
     "ability_runtime:extensionkit_native",
@@ -62,7 +71,6 @@ ohos_shared_library("abilityconnectionmanager_napi") {
     "av_codec:native_media_codecbase",
     "cJSON:cjson",
     "c_utils:utils",
-    "dsoftbus:softbus_client",
     "graphic_surface:surface",
     "hiappevent:hiappevent_innerapi",
     "hilog:libhilog",
@@ -71,7 +79,11 @@ ohos_shared_library("abilityconnectionmanager_napi") {
     "ipc:ipc_core",
     "media_foundation:media_foundation",
     "napi:ace_napi",
+    "node:node_header_notice",
   ]
+  if (!dmsfwk_disable_distributedsched_service) {
+    external_deps += [ "dsoftbus:softbus_client" ]
+  }
 
   relative_install_dir = "module/distributedsched"
 

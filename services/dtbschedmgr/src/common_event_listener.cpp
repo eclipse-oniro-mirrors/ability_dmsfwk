@@ -24,6 +24,9 @@
 #include "multi_user_manager.h"
 #include "os_account_manager.h"
 #include "switch_status_dependency.h"
+#include "util/distributed_sched_memory_utils.h"
+#include "util/dms_user_and_account_util.h"
+#include "dsched_collab_manager.h"
 
 namespace OHOS {
 namespace DistributedSchedule {
@@ -38,7 +41,14 @@ const uint8_t PACKAGE_ADDED = 5;
 const uint8_t PACKAGE_CHANGED = 6;
 const uint8_t PACKAGE_REMOVED = 7;
 const uint8_t USER_REMOVED = 8;
+const uint8_t BATTERY_CHARGING = 9;
+const uint8_t DISTRIBUTED_ACCOUNT_LOGIN = 10;
+const uint8_t DISTRIBUTED_ACCOUNT_LOGOUT = 11;
 constexpr static int32_t INVALID_ID = 0;
+constexpr int64_t MIN_TIME_INTERVAL = 60 * 1000; // 1min
+const std::string EVENT_INFO_TYPE = "type";
+constexpr int32_t NOTIFY_TYPE_UNINSTALL_STATE = 15;
+std::atomic<int64_t> g_lastExecuteTime(0);
 std::map<std::string, uint8_t> receiveEvent = {
     {EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_LOCKED, SCREEN_LOCKED},
     {EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_OFF, SCREEN_OFF},
@@ -49,6 +59,9 @@ std::map<std::string, uint8_t> receiveEvent = {
     {EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_CHANGED, PACKAGE_CHANGED},
     {EventFwk::CommonEventSupport::COMMON_EVENT_PACKAGE_REMOVED, PACKAGE_REMOVED},
     {EventFwk::CommonEventSupport::COMMON_EVENT_USER_REMOVED, USER_REMOVED},
+    {EventFwk::CommonEventSupport::COMMON_EVENT_CHARGING, BATTERY_CHARGING},
+    {EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGIN, DISTRIBUTED_ACCOUNT_LOGIN},
+    {EventFwk::CommonEventSupport::COMMON_EVENT_DISTRIBUTED_ACCOUNT_LOGOUT, DISTRIBUTED_ACCOUNT_LOGOUT},
 };
 }
 
@@ -78,13 +91,22 @@ void CommonEventListener::OnReceiveEvent(const EventFwk::CommonEventData &eventD
             HandlePackageAdded(want.GetElement().GetBundleName());
             break;
         case PACKAGE_CHANGED :
-            HandlePackageChange(want.GetElement().GetBundleName());
+            HandlePackageChange(want);
             break;
         case PACKAGE_REMOVED :
             HandlePackageRemoved(want.GetElement().GetBundleName());
             break;
         case USER_REMOVED :
             HandleUserRemoved(accountId);
+            break;
+        case BATTERY_CHARGING :
+            HandleBatteryCharging();
+            break;
+        case DISTRIBUTED_ACCOUNT_LOGIN :
+            HandleDistributedAccountLogin(want.GetIntParam("userId", -1));
+            break;
+        case DISTRIBUTED_ACCOUNT_LOGOUT :
+            HandleDistributedAccountLogout(want.GetIntParam("userId", -1));
             break;
         default:
             HILOGW("OnReceiveEvent undefined action");
@@ -157,8 +179,14 @@ void CommonEventListener::HandlePackageAdded(const std::string& bundleName)
     DmsBmStorage::GetInstance()->SaveStorageDistributeInfo(bundleName);
 }
 
-void CommonEventListener::HandlePackageChange(const std::string& bundleName)
+void CommonEventListener::HandlePackageChange(const AAFwk::Want& want)
 {
+    int32_t notifyType = want.GetIntParam(EVENT_INFO_TYPE, 0);
+    if (notifyType == NOTIFY_TYPE_UNINSTALL_STATE) {
+        HILOGI("PACKAGE_CHANGED skipped, uninstall state changed only");
+        return;
+    }
+    std::string bundleName = want.GetElement().GetBundleName();
     HILOGI("PACKAGE_CHANGED: %{public}s", bundleName.c_str());
     DmsBmStorage::GetInstance()->SaveStorageDistributeInfo(bundleName, true);
 }
@@ -191,6 +219,61 @@ int32_t CommonEventListener::GetForegroundOsAccountLocalId()
     }
     HILOGD("GetForegroundOsAccountLocalId accountId is: %{public}d", accountId);
     return accountId;
+}
+
+void CommonEventListener::HandleBatteryCharging()
+{
+    auto now = std::chrono::system_clock::now();
+    int64_t currentTime = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+    int64_t lastTime = g_lastExecuteTime.load(std::memory_order_relaxed);
+    if (currentTime - lastTime < MIN_TIME_INTERVAL) {
+        HILOGI("HandleBatteryCharging skipped, executed recently.");
+        return;
+    }
+    if (!g_lastExecuteTime.compare_exchange_strong(lastTime, currentTime)) {
+        HILOGI("HandleBatteryCharging already being executed by another thread.");
+        return;
+    }
+    HILOGI("start Reclaim.");
+    DistributedSchedMemoryUtils::GetInstance().ReclaimNow();
+    HILOGI("end.");
+}
+
+void CommonEventListener::HandleDistributedAccountLogin(int32_t userId)
+{
+    HILOGI("DISTRIBUTED_ACCOUNT_LOGIN: localId=%{public}d", userId);
+#ifdef DMSFWK_ENABLE_MULTI_DISTRIBUTED_ACCOUNTS
+    int32_t foregroundUserId = 0;
+    ErrCode ret = DmsUserAndAccountUtil::GetForegroundUserId(foregroundUserId);
+    if (ret != ERR_OK || userId != foregroundUserId) {
+        HILOGE("UserId %{public}d is not foreground user, foregroundUserId=%{public}d", userId, foregroundUserId);
+        return;
+    }
+    MultiUserManager::GetInstance().HandleDistributedAccountLogin(userId);
+#else
+    HILOGI("DMSFWK_ENABLE_MULTI_DISTRIBUTED_ACCOUNTS not enabled, skip HandleAccountLogin");
+#endif
+}
+
+void CommonEventListener::HandleDistributedAccountLogout(int32_t userId)
+{
+    HILOGI("HandleAccountLogout: userId=%{public}d", userId);
+#ifdef DMSFWK_ENABLE_MULTI_DISTRIBUTED_ACCOUNTS
+    // 清理协同业务，协同业务当前在副屏支持发起，因此不能只清理中控
+    HILOGI("CleanUp sessions for user: %{public}d", userId);
+    DSchedCollabManager::GetInstance().DisconnectAllSessionsForUser(userId);
+
+    int32_t foregroundUserId = 0;
+    ErrCode ret = DmsUserAndAccountUtil::GetForegroundUserId(foregroundUserId);
+    if (ret != ERR_OK || userId != foregroundUserId) {
+        HILOGE("UserId %{public}d is not foreground user, foregroundUserId=%{public}d", userId, foregroundUserId);
+        return;
+    }
+    MultiUserManager::GetInstance().HandleDistributedAccountLogout(userId);
+
+#else
+    HILOGI("DMSFWK_ENABLE_MULTI_DISTRIBUTED_ACCOUNTS not enabled, skip HandleAccountLogout");
+#endif
 }
 } // namespace DistributedSchedule
 } // namespace OHOS
