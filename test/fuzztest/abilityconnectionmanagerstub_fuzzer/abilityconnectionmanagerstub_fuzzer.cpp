@@ -25,16 +25,13 @@
 namespace OHOS {
 namespace DistributedCollab {
 namespace {
-    constexpr size_t THRESHOLD = 10;
-    constexpr uint32_t MAX_CALL_TRANSACTION = 10;
-    const std::u16string INTERFACE_TOKEN = u"OHOS.DistributedCollab.IAbilityConnectionManager";
-}
+constexpr size_t THRESHOLD = 10;
+constexpr uint32_t MAX_CALL_TRANSACTION = 10;
 
-// Mock implementation of AbilityConnectionManagerStub for fuzz testing
-class MockAbilityConnectionManagerStub : public AbilityConnectionManagerStub {
+class MockAbilityConnectionManagerStub final : public AbilityConnectionManagerStub {
 public:
     MockAbilityConnectionManagerStub() = default;
-    ~MockAbilityConnectionManagerStub() = default;
+    ~MockAbilityConnectionManagerStub() override = default;
 
     int32_t NotifyCollabResult(int32_t sessionId, int32_t result, const std::string& peerSocketName,
         const std::string& dmsServerToken, const std::string& reason) override
@@ -66,7 +63,7 @@ void FuzzNotifyCollabResult(const uint8_t* data, size_t size)
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(AbilityConnectionManagerStub::GetDescriptor());
 
     int32_t sessionId = fdp.ConsumeIntegral<int32_t>();
     int32_t result = fdp.ConsumeIntegral<int32_t>();
@@ -80,7 +77,7 @@ void FuzzNotifyCollabResult(const uint8_t* data, size_t size)
     dataParcel.WriteString(dmsServerToken);
     dataParcel.WriteString(reason);
 
-    uint32_t code = 0; // NotifyCollabResultInner
+    uint32_t code = static_cast<uint32_t>(IAbilityConnectionManager::Message::NOTIFY_COLLAB_RESULT);
     dataParcel.RewindRead(0);
 
     MockAbilityConnectionManagerStub stub;
@@ -95,12 +92,12 @@ void FuzzNotifyDisconnect(const uint8_t* data, size_t size)
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(AbilityConnectionManagerStub::GetDescriptor());
 
     int32_t sessionId = fdp.ConsumeIntegral<int32_t>();
     dataParcel.WriteInt32(sessionId);
 
-    uint32_t code = 1; // NotifyDisconnectInner
+    uint32_t code = static_cast<uint32_t>(IAbilityConnectionManager::Message::NOTIFY_DIS_CONNECT);
     dataParcel.RewindRead(0);
 
     MockAbilityConnectionManagerStub stub;
@@ -115,12 +112,12 @@ void FuzzNotifyWifiOpen(const uint8_t* data, size_t size)
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(AbilityConnectionManagerStub::GetDescriptor());
 
     int32_t sessionId = fdp.ConsumeIntegral<int32_t>();
     dataParcel.WriteInt32(sessionId);
 
-    uint32_t code = 2; // NotifyWifiOpenInner
+    uint32_t code = static_cast<uint32_t>(IAbilityConnectionManager::Message::NOTIFY_WIFI_OPEN);
     dataParcel.RewindRead(0);
 
     MockAbilityConnectionManagerStub stub;
@@ -135,14 +132,14 @@ void FuzzNotifyPeerVersion(const uint8_t* data, size_t size)
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(AbilityConnectionManagerStub::GetDescriptor());
 
     int32_t sessionId = fdp.ConsumeIntegral<int32_t>();
     int32_t version = fdp.ConsumeIntegral<int32_t>();
     dataParcel.WriteInt32(sessionId);
     dataParcel.WriteInt32(version);
 
-    uint32_t code = 3; // NotifyPeerVersionInner
+    uint32_t code = static_cast<uint32_t>(IAbilityConnectionManager::Message::NOTIFY_PEER_VERSION);
     dataParcel.RewindRead(0);
 
     MockAbilityConnectionManagerStub stub;
@@ -157,7 +154,7 @@ void FuzzOnRemoteRequestRandom(const uint8_t* data, size_t size)
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(AbilityConnectionManagerStub::GetDescriptor());
 
     std::string randomData = fdp.ConsumeRandomLengthString();
     dataParcel.WriteBuffer(randomData.c_str(), randomData.size());
@@ -168,6 +165,7 @@ void FuzzOnRemoteRequestRandom(const uint8_t* data, size_t size)
     MockAbilityConnectionManagerStub stub;
     stub.OnRemoteRequest(code, dataParcel, reply, option);
 }
+} // namespace
 } // namespace DistributedCollab
 } // namespace OHOS
 
