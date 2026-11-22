@@ -21,20 +21,21 @@
 
 #include "distributed_extension_stub.h"
 #include "message_parcel.h"
+#include "want.h"
+#include "want_params.h"
 
 namespace OHOS {
 namespace DistributedSchedule {
 namespace {
-    constexpr size_t THRESHOLD = 10;
-    constexpr uint32_t MAX_CALL_TRANSACTION = 10;
-    const std::u16string INTERFACE_TOKEN = u"OHOS.DistributedSchedule.IDExtension";
-}
+constexpr size_t THRESHOLD = 10;
+constexpr uint32_t MAX_CALL_TRANSACTION = 10;
+constexpr size_t MAX_STRING_LEN = 256;
+constexpr size_t RANDOM_BUFFER_LEN = 128;
 
-// Mock implementation of DExtensionStub for fuzz testing
-class MockDExtensionStub : public DExtensionStub {
+class MockDExtensionStub final : public DExtensionStub {
 public:
     MockDExtensionStub() = default;
-    ~MockDExtensionStub() = default;
+    ~MockDExtensionStub() override = default;
 
     int32_t TriggerOnCreate(AAFwk::Want &want) override
     {
@@ -60,16 +61,14 @@ void FuzzTriggerOnCreate(const uint8_t* data, size_t size)
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(DExtensionStub::GetDescriptor());
 
-    std::string wantJson = fdp.ConsumeRandomLengthString(256);
-    int32_t collaboratorType = fdp.ConsumeIntegral<int32_t>();
-
-    dataParcel.WriteString(wantJson);
-    dataParcel.WriteInt32(collaboratorType);
+    AAFwk::Want want;
+    want.SetAction(fdp.ConsumeRandomLengthString(MAX_STRING_LEN));
+    dataParcel.WriteParcelable(&want);
     dataParcel.RewindRead(0);
 
-    uint32_t code = 0; // TriggerOnCreateInner
+    uint32_t code = static_cast<uint32_t>(IDExtensionInterfaceCode::CMD_ON_CREATE);
 
     MockDExtensionStub stub;
     stub.OnRemoteRequest(code, dataParcel, reply, option);
@@ -77,16 +76,17 @@ void FuzzTriggerOnCreate(const uint8_t* data, size_t size)
 
 void FuzzTriggerOnDestroy(const uint8_t* data, size_t size)
 {
-    FuzzedDataProvider fdp(data, size);
+    (void)data;
+    (void)size;
 
     MessageParcel dataParcel;
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(DExtensionStub::GetDescriptor());
     dataParcel.RewindRead(0);
 
-    uint32_t code = 1; // TriggerOnDestroyInner
+    uint32_t code = static_cast<uint32_t>(IDExtensionInterfaceCode::CMD_ON_DESTORY);
 
     MockDExtensionStub stub;
     stub.OnRemoteRequest(code, dataParcel, reply, option);
@@ -100,16 +100,13 @@ void FuzzTriggerOnCollaborate(const uint8_t* data, size_t size)
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(DExtensionStub::GetDescriptor());
 
-    std::string wantJson = fdp.ConsumeRandomLengthString(256);
-    std::string sessionId = fdp.ConsumeRandomLengthString(64);
-
-    dataParcel.WriteString(wantJson);
-    dataParcel.WriteString(sessionId);
+    AAFwk::WantParams wantParams;
+    dataParcel.WriteParcelable(&wantParams);
     dataParcel.RewindRead(0);
 
-    uint32_t code = 2; // TriggerOnCollaborateInner
+    uint32_t code = static_cast<uint32_t>(IDExtensionInterfaceCode::CMD_ON_COLLAB_REQUEST);
 
     MockDExtensionStub stub;
     stub.OnRemoteRequest(code, dataParcel, reply, option);
@@ -123,9 +120,9 @@ void FuzzOnRemoteRequestRandom(const uint8_t* data, size_t size)
     MessageParcel reply;
     MessageOption option;
 
-    dataParcel.WriteInterfaceToken(INTERFACE_TOKEN);
+    dataParcel.WriteInterfaceToken(DExtensionStub::GetDescriptor());
 
-    std::string randomData = fdp.ConsumeRandomLengthString(128);
+    std::string randomData = fdp.ConsumeRandomLengthString(RANDOM_BUFFER_LEN);
     dataParcel.WriteBuffer(randomData.c_str(), randomData.size());
     dataParcel.RewindRead(0);
 
@@ -134,6 +131,7 @@ void FuzzOnRemoteRequestRandom(const uint8_t* data, size_t size)
     MockDExtensionStub stub;
     stub.OnRemoteRequest(code, dataParcel, reply, option);
 }
+} // namespace
 } // namespace DistributedSchedule
 } // namespace OHOS
 
