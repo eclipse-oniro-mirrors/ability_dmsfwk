@@ -108,6 +108,7 @@ private:
     bool CheckDmsRequestPermission();
     bool CheckCallingUid();
     bool CheckPermission(bool isLocalCalling);
+    bool CheckCollabCallerPermission();
     bool EnforceInterfaceToken(MessageParcel& data);
     bool CallerInfoUnmarshalling(CallerInfo& callerInfo, MessageParcel& data);
     bool IsUsingQos(const std::string& remoteDeviceId);

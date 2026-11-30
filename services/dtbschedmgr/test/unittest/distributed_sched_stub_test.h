@@ -16,6 +16,8 @@
 #ifndef DISTRIBUTED_SCHED_STUB_TEST_H
 #define DISTRIBUTED_SCHED_STUB_TEST_H
 
+#include <memory>
+
 #include "distributed_sched_interface.h"
 #include "event_handler.h"
 #include "iremote_stub.h"
@@ -30,6 +32,7 @@
 
 namespace OHOS {
 namespace DistributedSchedule {
+class AccesstokenMock;
 class DistributedSchedStubTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -43,6 +46,7 @@ public:
     bool isTaskDone_;
     std::mutex taskDoneLock_;
     std::condition_variable taskDoneCondition_;
+    static inline std::shared_ptr<AccesstokenMock> tokenMock_ = nullptr;
 };
 } // namespace DistributedSchedule
 } // namespace OHOS

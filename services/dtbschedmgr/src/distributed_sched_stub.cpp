@@ -16,6 +16,7 @@
 #include "distributed_sched_stub.h"
 
 #include "ability_info.h"
+#include "accesstoken_kit.h"
 #include "datetime_ex.h"
 #include "ipc_skeleton.h"
 #include "message_parcel.h"
@@ -78,6 +79,14 @@ const std::string DMS_UID_SPEC_BUNDLE_NAME = "dmsCallerUidBundleName";
 constexpr int32_t QOS_THRESHOLD_VERSION = 5;
 constexpr int32_t NEW_COLLAB_THRESHOLD_VERSION = 5;
 const int DEFAULT_REQUEST_CODE = -1;
+/* Collab IPC entries (COLLAB_MISSION/GET_SINK_COLLAB_VERSION) must be verified on server side.
+ * Keep consistent with the client kit check (AbilityConnectionManager::CheckSessionPermission). */
+const std::vector<std::string> COLLAB_REQUIRED_PERMISSIONS = {
+    "ohos.permission.INTERNET",
+    "ohos.permission.GET_NETWORK_INFO",
+    "ohos.permission.SET_NETWORK_INFO",
+    "ohos.permission.DISTRIBUTED_DATASYNC"
+};
 }
 
 DistributedSchedStub::DistributedSchedStub()
@@ -720,6 +729,10 @@ int32_t DistributedSchedStub::GetSinkCollabVersionInner(MessageParcel& data, Mes
         HILOGE("check permission failed!");
         return DMS_PERMISSION_DENIED;
     }
+    if (!CheckCollabCallerPermission()) {
+        HILOGE("CheckCollabCallerPermission failed!");
+        return DMS_PERMISSION_DENIED;
+    }
     int32_t collabSessionId;
     PARCEL_READ_HELPER(data, Int32, collabSessionId);
     std::string sinkDeviceId;
@@ -755,6 +768,10 @@ int32_t DistributedSchedStub::CollabMissionInner(MessageParcel& data, MessagePar
     HILOGI("called");
     if (!IPCSkeleton::IsLocalCalling()) {
         HILOGE("check permission failed!");
+        return DMS_PERMISSION_DENIED;
+    }
+    if (!CheckCollabCallerPermission()) {
+        HILOGE("CheckCollabCallerPermission failed!");
         return DMS_PERMISSION_DENIED;
     }
     int32_t collabSessionId;
@@ -1203,6 +1220,25 @@ bool DistributedSchedStub::EnforceInterfaceToken(MessageParcel& data)
 {
     u16string interfaceToken = data.ReadInterfaceToken();
     return interfaceToken == DMS_STUB_INTERFACE_TOKEN;
+}
+
+bool DistributedSchedStub::CheckCollabCallerPermission()
+{
+    // Permission check must be on the server side: the client kit check
+    // (AbilityConnectionManager::CheckSessionPermission) can be bypassed by raw IPC.
+    uint64_t fullTokenId = IPCSkeleton::GetCallingFullTokenID();
+    if (Security::AccessToken::TokenIdKit::IsSystemAppByFullTokenID(fullTokenId)) {
+        HILOGI("collab caller is system app, permission check passed.");
+        return true;
+    }
+    uint32_t tokenId = IPCSkeleton::GetCallingTokenID();
+    for (const auto& permission : COLLAB_REQUIRED_PERMISSIONS) {
+        if (DistributedSchedPermission::GetInstance().CheckPermission(tokenId, permission) != ERR_OK) {
+            HILOGE("collab caller permission denied, permission: %{public}s", permission.c_str());
+            return false;
+        }
+    }
+    return true;
 }
 
 #ifdef SUPPORT_DISTRIBUTED_MISSION_MANAGER
