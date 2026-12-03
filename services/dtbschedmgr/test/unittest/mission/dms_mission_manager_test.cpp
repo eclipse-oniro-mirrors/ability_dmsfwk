@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021-2023 Huawei Device Co., Ltd.
+ * Copyright (c) 2021-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -5141,6 +5141,1874 @@ HWTEST_F(DMSMissionManagerTest, CleanMissionResources_002, TestSize.Level3)
     EXPECT_TRUE(mgr.listenDeviceMap_.empty());
     EXPECT_GT(channel->uuidQueryCount_.load(), 0);
     DTEST_LOG << "CleanMissionResources_002 end" << std::endl;
+}
+
+/* Second batch: additional state and boundary coverage for the mission manager. */
+
+/**
+ * @tc.name: GetMissionInfos_007
+ * @tc.desc: GetMissionInfos returns the single cached mission when numMissions is larger
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetMissionInfos_007, TestSize.Level3)
+{
+    DTEST_LOG << "GetMissionInfos_007 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, { CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST) });
+    std::vector<AAFwk::MissionInfo> missionInfos;
+    auto ret = mgr.GetMissionInfos(DEVICE_ID, NORMAL_NUM_MISSIONS, missionInfos);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_EQ(missionInfos.size(), 1u);
+    if (!missionInfos.empty()) {
+        EXPECT_EQ(missionInfos[0].id, UT_MISSION_ID_FIRST);
+    }
+    DTEST_LOG << "GetMissionInfos_007 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetMissionInfos_008
+ * @tc.desc: GetMissionInfos returns only the first mission when numMissions is 1
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetMissionInfos_008, TestSize.Level3)
+{
+    DTEST_LOG << "GetMissionInfos_008 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    std::vector<AAFwk::MissionInfo> missionInfos;
+    auto ret = mgr.GetMissionInfos(DEVICE_ID, 1, missionInfos);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_EQ(missionInfos.size(), 1u);
+    if (!missionInfos.empty()) {
+        EXPECT_EQ(missionInfos[0].id, UT_MISSION_ID_FIRST);
+    }
+    DTEST_LOG << "GetMissionInfos_008 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetMissionInfos_009
+ * @tc.desc: GetMissionInfos returns an empty set when the cache entry holds no mission
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetMissionInfos_009, TestSize.Level3)
+{
+    DTEST_LOG << "GetMissionInfos_009 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, std::vector<DstbMissionInfo>());
+    std::vector<AAFwk::MissionInfo> missionInfos;
+    auto ret = mgr.GetMissionInfos(DEVICE_ID, NORMAL_NUM_MISSIONS, missionInfos);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_TRUE(missionInfos.empty());
+    DTEST_LOG << "GetMissionInfos_009 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetMissionInfos_010
+ * @tc.desc: GetMissionInfos returns null object after the cache of the device was cleaned
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetMissionInfos_010, TestSize.Level3)
+{
+    DTEST_LOG << "GetMissionInfos_010 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    mgr.CleanMissionCache(DEVICE_ID);
+    std::vector<AAFwk::MissionInfo> missionInfos;
+    auto ret = mgr.GetMissionInfos(DEVICE_ID, NORMAL_NUM_MISSIONS, missionInfos);
+    EXPECT_EQ(ret, ERR_NULL_OBJECT);
+    EXPECT_TRUE(missionInfos.empty());
+    DTEST_LOG << "GetMissionInfos_010 end" << std::endl;
+}
+
+/**
+ * @tc.name: FetchCachedRemoteMissions_003
+ * @tc.desc: FetchCachedRemoteMissions returns an empty set when numMissions is 0
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, FetchCachedRemoteMissions_003, TestSize.Level3)
+{
+    DTEST_LOG << "FetchCachedRemoteMissions_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    std::vector<DstbMissionInfo> missionInfos;
+    auto ret = mgr.FetchCachedRemoteMissions(DEVICE_ID, 0, missionInfos);
+    EXPECT_EQ(ret, ERR_NONE);
+    EXPECT_TRUE(missionInfos.empty());
+    DTEST_LOG << "FetchCachedRemoteMissions_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: FetchCachedRemoteMissions_004
+ * @tc.desc: FetchCachedRemoteMissions returns exactly numMissions missions on the boundary
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, FetchCachedRemoteMissions_004, TestSize.Level3)
+{
+    DTEST_LOG << "FetchCachedRemoteMissions_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    std::vector<DstbMissionInfo> dstbMissionInfos = {
+        CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST),
+        CreateUtDstbMissionInfo(UT_MISSION_ID_SECOND),
+    };
+    mgr.RebornMissionCache(DEVICE_ID, dstbMissionInfos);
+    std::vector<DstbMissionInfo> missionInfos;
+    auto ret = mgr.FetchCachedRemoteMissions(DEVICE_ID, 2, missionInfos);
+    EXPECT_EQ(ret, ERR_NONE);
+    EXPECT_EQ(missionInfos.size(), dstbMissionInfos.size());
+    DTEST_LOG << "FetchCachedRemoteMissions_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: RebornMissionCache_003
+ * @tc.desc: RebornMissionCache keeps the mission order of the single mission it caches
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RebornMissionCache_003, TestSize.Level3)
+{
+    DTEST_LOG << "RebornMissionCache_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, { CreateUtDstbMissionInfo(UT_MISSION_ID_SECOND) });
+    EXPECT_EQ(mgr.deviceMissionInfos_.size(), 1u);
+    auto iter = mgr.deviceMissionInfos_.find(UT_MISSION_REMOTE_UUID);
+    ASSERT_TRUE(iter != mgr.deviceMissionInfos_.end());
+    ASSERT_EQ(iter->second.size(), 1u);
+    EXPECT_EQ(iter->second[0].id, UT_MISSION_ID_SECOND);
+    DTEST_LOG << "RebornMissionCache_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: CleanMissionCache_003
+ * @tc.desc: CleanMissionCache removes only the entry of the uuid currently reported by the channel
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, CleanMissionCache_003, TestSize.Level3)
+{
+    DTEST_LOG << "CleanMissionCache_003 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    channel->uuid_ = UT_MISSION_OTHER_UUID;
+    mgr.RebornMissionCache(DEVICE_ID, { CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST) });
+    EXPECT_EQ(mgr.deviceMissionInfos_.size(), 2u);
+    channel->uuid_ = UT_MISSION_REMOTE_UUID;
+    mgr.CleanMissionCache(DEVICE_ID);
+    EXPECT_EQ(mgr.deviceMissionInfos_.size(), 1u);
+    EXPECT_EQ(mgr.deviceMissionInfos_.count(UT_MISSION_OTHER_UUID), 1u);
+    DTEST_LOG << "CleanMissionCache_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetRemoteDms_002
+ * @tc.desc: GetRemoteDms returns the cached remote dms object without reconnecting
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetRemoteDms_002, TestSize.Level3)
+{
+    DTEST_LOG << "GetRemoteDms_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    sptr<IDistributedSched> remoteDms = CreateUtMockRemoteDms();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = remoteDms;
+    }
+    EXPECT_TRUE(mgr.GetRemoteDms(DEVICE_ID) == remoteDms);
+    EXPECT_EQ(mgr.remoteDmsMap_.size(), 1u);
+    DTEST_LOG << "GetRemoteDms_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: EnqueueCachedSnapshotInfo_004
+ * @tc.desc: EnqueueCachedSnapshotInfo accepts missionId 0 and caches the snapshot
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, EnqueueCachedSnapshotInfo_004, TestSize.Level3)
+{
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, 0, CreateUtSnapshotWithoutPixelMap());
+    EXPECT_TRUE(HasUtSnapshotCacheEntry(CreateUtSnapshotKey(DEVICE_ID, 0)));
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), 1u);
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: EnqueueCachedSnapshotInfo_005
+ * @tc.desc: EnqueueCachedSnapshotInfo caches the snapshots of different devices independently
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, EnqueueCachedSnapshotInfo_005, TestSize.Level3)
+{
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, CreateUtSnapshotWithoutPixelMap());
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID_FALSE, UT_SNAPSHOT_MISSION_ID_FIRST,
+        CreateUtSnapshotWithoutPixelMap());
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), 2u);
+    EXPECT_TRUE(HasUtSnapshotCacheEntry(CreateUtSnapshotKey(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST)));
+    EXPECT_TRUE(HasUtSnapshotCacheEntry(CreateUtSnapshotKey(DEVICE_ID_FALSE, UT_SNAPSHOT_MISSION_ID_FIRST)));
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: EnqueueCachedSnapshotInfo_006
+ * @tc.desc: EnqueueCachedSnapshotInfo keeps all entries when the cache is not full
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, EnqueueCachedSnapshotInfo_006, TestSize.Level3)
+{
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_006 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    for (size_t index = 1; index < UT_SNAPSHOT_CACHE_LIMIT; ++index) {
+        mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, static_cast<int32_t>(index),
+            CreateUtSnapshotWithoutPixelMap());
+    }
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), UT_SNAPSHOT_CACHE_LIMIT - 1);
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: DequeueCachedSnapshotInfo_003
+ * @tc.desc: DequeueCachedSnapshotInfo keeps the entry when another missionId is requested
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DequeueCachedSnapshotInfo_003, TestSize.Level3)
+{
+    DTEST_LOG << "DequeueCachedSnapshotInfo_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, CreateUtSnapshotWithoutPixelMap());
+    EXPECT_EQ(mgr.DequeueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_SECOND).get(), nullptr);
+    EXPECT_TRUE(HasUtSnapshotCacheEntry(CreateUtSnapshotKey(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST)));
+    DTEST_LOG << "DequeueCachedSnapshotInfo_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: DequeueCachedSnapshotInfo_004
+ * @tc.desc: DequeueCachedSnapshotInfo keeps the entry when another device is requested
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DequeueCachedSnapshotInfo_004, TestSize.Level3)
+{
+    DTEST_LOG << "DequeueCachedSnapshotInfo_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, CreateUtSnapshotWithoutPixelMap());
+    EXPECT_EQ(mgr.DequeueCachedSnapshotInfo(DEVICE_ID_FALSE, UT_SNAPSHOT_MISSION_ID_FIRST).get(), nullptr);
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), 1u);
+    DTEST_LOG << "DequeueCachedSnapshotInfo_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeleteCachedSnapshotInfo_003
+ * @tc.desc: DeleteCachedSnapshotInfo removes all snapshots of the uuid
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeleteCachedSnapshotInfo_003, TestSize.Level3)
+{
+    DTEST_LOG << "DeleteCachedSnapshotInfo_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(UT_MISSION_REMOTE_UUID, UT_SNAPSHOT_MISSION_ID_FIRST,
+        CreateUtSnapshotWithoutPixelMap());
+    mgr.EnqueueCachedSnapshotInfo(UT_MISSION_REMOTE_UUID, UT_SNAPSHOT_MISSION_ID_SECOND,
+        CreateUtSnapshotWithoutPixelMap());
+    mgr.DeleteCachedSnapshotInfo(DEVICE_ID);
+    EXPECT_TRUE(mgr.cachedSnapshotInfos_.empty());
+    DTEST_LOG << "DeleteCachedSnapshotInfo_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeleteCachedSnapshotInfo_004
+ * @tc.desc: DeleteCachedSnapshotInfo keeps the snapshots of another uuid
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeleteCachedSnapshotInfo_004, TestSize.Level3)
+{
+    DTEST_LOG << "DeleteCachedSnapshotInfo_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(UT_MISSION_OTHER_UUID, UT_SNAPSHOT_MISSION_ID_FIRST,
+        CreateUtSnapshotWithoutPixelMap());
+    mgr.DeleteCachedSnapshotInfo(DEVICE_ID);
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), 1u);
+    DTEST_LOG << "DeleteCachedSnapshotInfo_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetRemoteMissionSnapshotInfo_004
+ * @tc.desc: GetRemoteMissionSnapshotInfo consumes the cached snapshot and then falls back to storage
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetRemoteMissionSnapshotInfo_004, TestSize.Level3)
+{
+    DTEST_LOG << "GetRemoteMissionSnapshotInfo_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(UT_MISSION_REMOTE_UUID, UT_SNAPSHOT_MISSION_ID_FIRST,
+        CreateUtSnapshotWithoutPixelMap());
+    std::unique_ptr<AAFwk::MissionSnapshot> missionSnapshot;
+    EXPECT_EQ(mgr.GetRemoteMissionSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, missionSnapshot),
+        ERR_NONE);
+    EXPECT_EQ(mgr.GetRemoteMissionSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, missionSnapshot),
+        ERR_NULL_OBJECT);
+    DTEST_LOG << "GetRemoteMissionSnapshotInfo_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetRemoteMissionSnapshotInfo_005
+ * @tc.desc: GetRemoteMissionSnapshotInfo returns null object for a mission that is not cached
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetRemoteMissionSnapshotInfo_005, TestSize.Level3)
+{
+    DTEST_LOG << "GetRemoteMissionSnapshotInfo_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(UT_MISSION_REMOTE_UUID, UT_SNAPSHOT_MISSION_ID_FIRST,
+        CreateUtSnapshotWithoutPixelMap());
+    std::unique_ptr<AAFwk::MissionSnapshot> missionSnapshot;
+    EXPECT_EQ(mgr.GetRemoteMissionSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_SECOND, missionSnapshot),
+        ERR_NULL_OBJECT);
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), 1u);
+    DTEST_LOG << "GetRemoteMissionSnapshotInfo_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: MissionSnapshotChanged_004
+ * @tc.desc: MissionSnapshotChanged returns null object for missionId 0 without data storage
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, MissionSnapshotChanged_004, TestSize.Level3)
+{
+    DTEST_LOG << "MissionSnapshotChanged_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    EXPECT_EQ(DistributedSchedMissionManager::GetInstance().MissionSnapshotChanged(0), ERR_NULL_OBJECT);
+    DTEST_LOG << "MissionSnapshotChanged_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: InitAllSnapshots_002
+ * @tc.desc: InitAllSnapshots does not query the local snapshot when the mission set is empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, InitAllSnapshots_002, TestSize.Level3)
+{
+    DTEST_LOG << "InitAllSnapshots_002 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    EXPECT_NO_FATAL_FAILURE(DistributedSchedMissionManager::GetInstance().InitAllSnapshots(
+        std::vector<DstbMissionInfo>()));
+    EXPECT_EQ(channel->snapshotQueryCount_.load(), 0);
+    DTEST_LOG << "InitAllSnapshots_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: StoreSnapshotInfo_002
+ * @tc.desc: StoreSnapshotInfo returns null object for missionId 0 without data storage
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, StoreSnapshotInfo_002, TestSize.Level3)
+{
+    DTEST_LOG << "StoreSnapshotInfo_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    std::vector<uint8_t> byteStream(BYTESTREAM_LENGTH, ONE_BYTE);
+    EXPECT_EQ(DistributedSchedMissionManager::GetInstance().StoreSnapshotInfo(DEVICE_ID, 0,
+        byteStream.data(), byteStream.size()), ERR_NULL_OBJECT);
+    DTEST_LOG << "StoreSnapshotInfo_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeleteDataStorage_004
+ * @tc.desc: DeleteDataStorage deletes immediately when a handler exists
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeleteDataStorage_004, TestSize.Level3)
+{
+    DTEST_LOG << "DeleteDataStorage_004 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    mgr.distributedDataStorage_ = std::make_shared<DistributedDataStorage>();
+    EXPECT_NO_FATAL_FAILURE(mgr.DeleteDataStorage(DEVICE_ID, false));
+    EXPECT_EQ(channel->uuidQueryCount_.load(), 1);
+    DTEST_LOG << "DeleteDataStorage_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeviceOnlineNotify_003
+ * @tc.desc: DeviceOnlineNotify removes the pending delete task when a handler exists
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeviceOnlineNotify_003, TestSize.Level3)
+{
+    DTEST_LOG << "DeviceOnlineNotify_003 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    EXPECT_NO_FATAL_FAILURE(mgr.DeviceOnlineNotify(DEVICE_ID));
+    EXPECT_EQ(channel->uuidQueryCount_.load(), 1);
+    DTEST_LOG << "DeviceOnlineNotify_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeviceOfflineNotify_003
+ * @tc.desc: DeviceOfflineNotify keeps the map entry when the cached remote dms is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeviceOfflineNotify_003, TestSize.Level3)
+{
+    DTEST_LOG << "DeviceOfflineNotify_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    sptr<IDistributedSched> nullRemoteDms = nullptr;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = nullRemoteDms;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.DeviceOfflineNotify(DEVICE_ID));
+    EXPECT_EQ(mgr.remoteDmsMap_.size(), 1u);
+    DTEST_LOG << "DeviceOfflineNotify_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeviceOfflineNotify_004
+ * @tc.desc: DeviceOfflineNotify erases the cached remote dms of the offline device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeviceOfflineNotify_004, TestSize.Level3)
+{
+    DTEST_LOG << "DeviceOfflineNotify_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = CreateUtMockRemoteDms();
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.DeviceOfflineNotify(DEVICE_ID));
+    EXPECT_TRUE(mgr.remoteDmsMap_.empty());
+    DTEST_LOG << "DeviceOfflineNotify_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyRemoteDied_001
+ * @tc.desc: NotifyRemoteDied forwards a null remote to the data storage without crashing
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyRemoteDied_001, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyRemoteDied_001 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    auto dataStorage = std::make_shared<DistributedDataStorage>();
+    mgr.distributedDataStorage_ = dataStorage;
+    wptr<IRemoteObject> remote = nullptr;
+    EXPECT_NO_FATAL_FAILURE(mgr.NotifyRemoteDied(remote));
+    EXPECT_EQ(mgr.distributedDataStorage_, dataStorage);
+    DTEST_LOG << "NotifyRemoteDied_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: RegisterMissionListener_004
+ * @tc.desc: RegisterMissionListener caches the listener and its death recipient
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RegisterMissionListener_004, TestSize.Level3)
+{
+    DTEST_LOG << "RegisterMissionListener_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> listener = new RemoteMissionListenerTest();
+    EXPECT_EQ(mgr.RegisterMissionListener(U16DEVICE_ID, listener), ERR_NONE);
+    auto iter = mgr.listenDeviceMap_.find(U16DEVICE_ID);
+    ASSERT_TRUE(iter != mgr.listenDeviceMap_.end());
+    EXPECT_EQ(iter->second.Size(), 1);
+    EXPECT_FALSE(iter->second.called);
+    EXPECT_TRUE(iter->second.Find(listener));
+    DTEST_LOG << "RegisterMissionListener_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: UnRegisterMissionListener_004
+ * @tc.desc: UnRegisterMissionListener erases the device entry after the last listener is removed
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, UnRegisterMissionListener_004, TestSize.Level3)
+{
+    DTEST_LOG << "UnRegisterMissionListener_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> listener = new RemoteMissionListenerTest();
+    EXPECT_EQ(mgr.RegisterMissionListener(U16DEVICE_ID, listener), ERR_NONE);
+    EXPECT_EQ(mgr.UnRegisterMissionListener(U16DEVICE_ID, listener), ERR_NONE);
+    EXPECT_TRUE(mgr.listenDeviceMap_.empty());
+    DTEST_LOG << "UnRegisterMissionListener_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnMissionListenerDied_002
+ * @tc.desc: OnMissionListenerDied keeps the entries of other listeners
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnMissionListenerDied_002, TestSize.Level3)
+{
+    DTEST_LOG << "OnMissionListenerDied_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> registeredListener = new RemoteMissionListenerTest();
+    sptr<IRemoteObject> otherListener = new RemoteMissionListenerTest();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(registeredListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    mgr.OnMissionListenerDied(otherListener);
+    auto iter = mgr.listenDeviceMap_.find(U16DEVICE_ID);
+    ASSERT_TRUE(iter != mgr.listenDeviceMap_.end());
+    EXPECT_EQ(iter->second.Size(), 1);
+    EXPECT_TRUE(iter->second.Find(registeredListener));
+    DTEST_LOG << "OnMissionListenerDied_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnMissionListenerDied_003
+ * @tc.desc: OnMissionListenerDied keeps the device entry when one of two listeners died
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnMissionListenerDied_003, TestSize.Level3)
+{
+    DTEST_LOG << "OnMissionListenerDied_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> diedListener = new RemoteMissionListenerTest();
+    sptr<IRemoteObject> aliveListener = new RemoteMissionListenerTest();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(diedListener);
+        listenerInfo.Emplace(aliveListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    mgr.OnMissionListenerDied(diedListener);
+    auto iter = mgr.listenDeviceMap_.find(U16DEVICE_ID);
+    ASSERT_TRUE(iter != mgr.listenDeviceMap_.end());
+    EXPECT_EQ(iter->second.Size(), 1);
+    EXPECT_TRUE(iter->second.Find(aliveListener));
+    DTEST_LOG << "OnMissionListenerDied_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnMissionListenerDied_004
+ * @tc.desc: OnMissionListenerDied stops the sync after the last listener of a synced device died
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnMissionListenerDied_004, TestSize.Level3)
+{
+    DTEST_LOG << "OnMissionListenerDied_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> diedListener = new RemoteMissionListenerTest();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(diedListener);
+        listenerInfo.called = true;
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = CreateUtMockRemoteDms();
+    }
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    mgr.OnMissionListenerDied(diedListener);
+    EXPECT_TRUE(mgr.listenDeviceMap_.empty());
+    EXPECT_TRUE(mgr.deviceMissionInfos_.empty());
+    DTEST_LOG << "OnMissionListenerDied_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: CleanMissionResources_003
+ * @tc.desc: CleanMissionResources removes the death recipient of a registered listener
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, CleanMissionResources_003, TestSize.Level3)
+{
+    DTEST_LOG << "CleanMissionResources_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> listener = new RemoteMissionListenerTest();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(listener);
+        listenerInfo.called = true;
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.CleanMissionResources(DEVICE_ID));
+    EXPECT_TRUE(mgr.listenDeviceMap_.empty());
+    DTEST_LOG << "CleanMissionResources_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: ListenerDeathRecipient_001
+ * @tc.desc: ListenerDeathRecipient tolerates a remote object that cannot be promoted
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, ListenerDeathRecipient_001, TestSize.Level3)
+{
+    DTEST_LOG << "ListenerDeathRecipient_001 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    ASSERT_TRUE(mgr.listenerDeath_ != nullptr);
+    wptr<IRemoteObject> remote = nullptr;
+    EXPECT_NO_FATAL_FAILURE(mgr.listenerDeath_->OnRemoteDied(remote));
+    EXPECT_TRUE(mgr.listenDeviceMap_.empty());
+    DTEST_LOG << "ListenerDeathRecipient_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: RemoteDmsDeathRecipient_001
+ * @tc.desc: RemoteDmsDeathRecipient tolerates a remote dms that cannot be promoted
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RemoteDmsDeathRecipient_001, TestSize.Level3)
+{
+    DTEST_LOG << "RemoteDmsDeathRecipient_001 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    ASSERT_TRUE(mgr.remoteDmsRecipient_ != nullptr);
+    wptr<IRemoteObject> remote = nullptr;
+    EXPECT_NO_FATAL_FAILURE(mgr.remoteDmsRecipient_->OnRemoteDied(remote));
+    EXPECT_TRUE(mgr.remoteDmsMap_.empty());
+    DTEST_LOG << "RemoteDmsDeathRecipient_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: NeedSyncDevice_003
+ * @tc.desc: NeedSyncDevice returns false for a device that is not in the sync set
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NeedSyncDevice_003, TestSize.Level3)
+{
+    DTEST_LOG << "NeedSyncDevice_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteSyncDeviceLock_);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID_FALSE);
+    }
+    EXPECT_FALSE(mgr.NeedSyncDevice(DEVICE_ID));
+    DTEST_LOG << "NeedSyncDevice_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: HasSyncListener_003
+ * @tc.desc: HasSyncListener returns true when the listener was already synced
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, HasSyncListener_003, TestSize.Level3)
+{
+    DTEST_LOG << "HasSyncListener_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.called = true;
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    EXPECT_TRUE(mgr.HasSyncListener(DEVICE_ID));
+    DTEST_LOG << "HasSyncListener_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: StopSyncMissionsFromRemote_004
+ * @tc.desc: StopSyncMissionsFromRemote does not unregister when the mission change is not registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, StopSyncMissionsFromRemote_004, TestSize.Level3)
+{
+    DTEST_LOG << "StopSyncMissionsFromRemote_004 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteSyncDeviceLock_);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID);
+    }
+    mgr.StopSyncMissionsFromRemote(DEVICE_ID);
+    EXPECT_TRUE(mgr.remoteSyncDeviceSet_.empty());
+    EXPECT_FALSE(mgr.isRegMissionChange_.load());
+    EXPECT_EQ(channel->unregisterCount_.load(), 0);
+    DTEST_LOG << "StopSyncMissionsFromRemote_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: StopSyncMissionsFromRemote_005
+ * @tc.desc: StopSyncMissionsFromRemote keeps the other syncing devices in the set
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, StopSyncMissionsFromRemote_005, TestSize.Level3)
+{
+    DTEST_LOG << "StopSyncMissionsFromRemote_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteSyncDeviceLock_);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID_FALSE);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID_FALSE_AGAIN);
+    }
+    mgr.StopSyncMissionsFromRemote(DEVICE_ID);
+    EXPECT_EQ(mgr.remoteSyncDeviceSet_.size(), 2u);
+    EXPECT_EQ(mgr.remoteSyncDeviceSet_.count(DEVICE_ID), 0u);
+    EXPECT_EQ(mgr.remoteSyncDeviceSet_.count(DEVICE_ID_FALSE), 1u);
+    EXPECT_EQ(mgr.remoteSyncDeviceSet_.count(DEVICE_ID_FALSE_AGAIN), 1u);
+    DTEST_LOG << "StopSyncMissionsFromRemote_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyMissionsChangedToRemote_004
+ * @tc.desc: NotifyMissionsChangedToRemote returns success for an empty mission list
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyMissionsChangedToRemote_004, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyMissionsChangedToRemote_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto ret = DistributedSchedMissionManager::GetInstance().NotifyMissionsChangedToRemote(
+        std::vector<DstbMissionInfo>());
+    EXPECT_EQ(ret, ERR_NONE);
+    DTEST_LOG << "NotifyMissionsChangedToRemote_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: RetryStartSyncRemoteMissions_002
+ * @tc.desc: RetryStartSyncRemoteMissions does not post the retry task when no handler exists
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RetryStartSyncRemoteMissions_002, TestSize.Level3)
+{
+    DTEST_LOG << "RetryStartSyncRemoteMissions_002 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    EXPECT_NO_FATAL_FAILURE(DistributedSchedMissionManager::GetInstance().RetryStartSyncRemoteMissions(
+        DEVICE_ID, UT_MISSION_LOCAL_NETWORK_ID, 1));
+    EXPECT_EQ(channel->localDeviceIdCount_.load(), 0);
+    DTEST_LOG << "RetryStartSyncRemoteMissions_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: StartSyncMissionsFromRemote_004
+ * @tc.desc: StartSyncMissionsFromRemote accepts an empty local mission set
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, StartSyncMissionsFromRemote_004, TestSize.Level3)
+{
+    DTEST_LOG << "StartSyncMissionsFromRemote_004 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    CallerInfo callerInfo;
+    callerInfo.sourceDeviceId = DEVICE_ID;
+    std::vector<DstbMissionInfo> missionInfos;
+    auto ret = DistributedSchedMissionManager::GetInstance().StartSyncMissionsFromRemote(callerInfo,
+        missionInfos);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_TRUE(missionInfos.empty());
+    EXPECT_EQ(channel->registerCount_.load(), 0);
+    DTEST_LOG << "StartSyncMissionsFromRemote_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnDnetDied_002
+ * @tc.desc: OnDnetDied keeps the sync devices when the mission change is not registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnDnetDied_002, TestSize.Level3)
+{
+    DTEST_LOG << "OnDnetDied_002 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteSyncDeviceLock_);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID);
+    }
+    mgr.OnDnetDied();
+    EXPECT_EQ(mgr.remoteSyncDeviceSet_.size(), 1u);
+    EXPECT_EQ(channel->unregisterCount_.load(), 0);
+    DTEST_LOG << "OnDnetDied_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyDmsProxyProcessDied_002
+ * @tc.desc: NotifyDmsProxyProcessDied does not retry when the mission change is not registered
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyDmsProxyProcessDied_002, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyDmsProxyProcessDied_002 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    DistributedSchedMissionManager::GetInstance().NotifyDmsProxyProcessDied();
+    EXPECT_EQ(channel->registerCount_.load(), 0);
+    DTEST_LOG << "NotifyDmsProxyProcessDied_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyNetDisconnectOffline_002
+ * @tc.desc: NotifyNetDisconnectOffline skips the null listener of a single device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyNetDisconnectOffline_002, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyNetDisconnectOffline_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    sptr<IRemoteObject> nullListener = nullptr;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(nullListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.NotifyNetDisconnectOffline());
+    EXPECT_EQ(mgr.listenDeviceMap_.size(), 1u);
+    DTEST_LOG << "NotifyNetDisconnectOffline_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyMissionSnapshotDestroyed_001
+ * @tc.desc: NotifyMissionSnapshotDestroyed returns early when the change handler is unavailable
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyMissionSnapshotDestroyed_001, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyMissionSnapshotDestroyed_001 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    EXPECT_NO_FATAL_FAILURE(DistributedSchedMissionManager::GetInstance().NotifyMissionSnapshotDestroyed(
+        UT_SNAPSHOT_MISSION_ID_FIRST));
+    EXPECT_EQ(channel->localDeviceIdCount_.load(), 0);
+    DTEST_LOG << "NotifyMissionSnapshotDestroyed_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyLocalMissionsChanged_002
+ * @tc.desc: NotifyLocalMissionsChanged skips the local query when the change handler is unavailable
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyLocalMissionsChanged_002, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyLocalMissionsChanged_002 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteSyncDeviceLock_);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID);
+    }
+    mgr.NotifyLocalMissionsChanged();
+    EXPECT_EQ(channel->localMissionInfosCount_.load(), 0);
+    DTEST_LOG << "NotifyLocalMissionsChanged_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifySnapshotChanged_003
+ * @tc.desc: NotifySnapshotChanged keeps all device entries when the listeners are null
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifySnapshotChanged_003, TestSize.Level3)
+{
+    DTEST_LOG << "NotifySnapshotChanged_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    sptr<IRemoteObject> nullListener = nullptr;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo firstInfo;
+        firstInfo.Emplace(nullListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = firstInfo;
+        ListenerInfo secondInfo;
+        secondInfo.Emplace(nullListener);
+        mgr.listenDeviceMap_[Str8ToStr16(DEVICE_ID_FALSE)] = secondInfo;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.NotifySnapshotChanged(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST));
+    EXPECT_EQ(mgr.listenDeviceMap_.size(), 2u);
+    DTEST_LOG << "NotifySnapshotChanged_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnRemoteDmsDied_003
+ * @tc.desc: OnRemoteDmsDied keeps the cached remote dms when another remote died
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnRemoteDmsDied_003, TestSize.Level3)
+{
+    DTEST_LOG << "OnRemoteDmsDied_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = CreateUtMockRemoteDms();
+    }
+    sptr<IRemoteObject> otherRemote = new MockDistributedSched();
+    EXPECT_NO_FATAL_FAILURE(mgr.OnRemoteDmsDied(otherRemote));
+    EXPECT_EQ(mgr.remoteDmsMap_.size(), 1u);
+    DTEST_LOG << "OnRemoteDmsDied_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnRemoteDmsDied_004
+ * @tc.desc: OnRemoteDmsDied erases the dead remote dms when the device has no sync listener
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnRemoteDmsDied_004, TestSize.Level3)
+{
+    DTEST_LOG << "OnRemoteDmsDied_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    MockDistributedSched* rawRemote = new MockDistributedSched();
+    sptr<IRemoteObject> remoteObj = rawRemote;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = rawRemote;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.OnRemoteDmsDied(remoteObj));
+    EXPECT_TRUE(mgr.remoteDmsMap_.empty());
+    DTEST_LOG << "OnRemoteDmsDied_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnRemoteDmsDied_005
+ * @tc.desc: OnRemoteDmsDied stops retrying when the local device id is unavailable
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnRemoteDmsDied_005, TestSize.Level3)
+{
+    DTEST_LOG << "OnRemoteDmsDied_005 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    MockDistributedSched* rawRemote = new MockDistributedSched();
+    sptr<IRemoteObject> remoteObj = rawRemote;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = rawRemote;
+    }
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.called = true;
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    channel->getLocalDeviceIdRet_ = false;
+    EXPECT_NO_FATAL_FAILURE(mgr.OnRemoteDmsDied(remoteObj));
+    EXPECT_TRUE(mgr.remoteDmsMap_.empty());
+    DTEST_LOG << "OnRemoteDmsDied_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnRemoteDmsDied_006
+ * @tc.desc: OnRemoteDmsDied does not post the retry task when no handler exists
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnRemoteDmsDied_006, TestSize.Level3)
+{
+    DTEST_LOG << "OnRemoteDmsDied_006 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    mgr.missionHandler_ = nullptr;
+    MockDistributedSched* rawRemote = new MockDistributedSched();
+    sptr<IRemoteObject> remoteObj = rawRemote;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = rawRemote;
+    }
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.called = true;
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.OnRemoteDmsDied(remoteObj));
+    EXPECT_TRUE(mgr.remoteDmsMap_.empty());
+    DTEST_LOG << "OnRemoteDmsDied_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: FetchDeviceHandler_003
+ * @tc.desc: FetchDeviceHandler reuses the handler created for the same device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, FetchDeviceHandler_003, TestSize.Level3)
+{
+    DTEST_LOG << "FetchDeviceHandler_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    auto firstHandler = mgr.FetchDeviceHandler(DEVICE_ID);
+    ASSERT_TRUE(firstHandler != nullptr);
+    auto secondHandler = mgr.FetchDeviceHandler(DEVICE_ID);
+    EXPECT_EQ(firstHandler, secondHandler);
+    EXPECT_EQ(mgr.deviceHandle_.size(), 1u);
+    DTEST_LOG << "FetchDeviceHandler_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetMissionInfos_011
+ * @tc.desc: GetMissionInfos returns all cached missions when numMissions equals the cache size
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetMissionInfos_011, TestSize.Level3)
+{
+    DTEST_LOG << "GetMissionInfos_011 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    std::vector<DstbMissionInfo> dstbMissionInfos = {
+        CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST),
+        CreateUtDstbMissionInfo(UT_MISSION_ID_SECOND),
+    };
+    mgr.RebornMissionCache(DEVICE_ID, dstbMissionInfos);
+    std::vector<AAFwk::MissionInfo> missionInfos;
+    auto ret = mgr.GetMissionInfos(DEVICE_ID, 2, missionInfos);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_EQ(missionInfos.size(), dstbMissionInfos.size());
+    if (missionInfos.size() == dstbMissionInfos.size()) {
+        EXPECT_EQ(missionInfos[0].id, UT_MISSION_ID_FIRST);
+        EXPECT_EQ(missionInfos[1].id, UT_MISSION_ID_SECOND);
+    }
+    DTEST_LOG << "GetMissionInfos_011 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetMissionInfos_012
+ * @tc.desc: GetMissionInfos keeps the cache order of the converted missions
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetMissionInfos_012, TestSize.Level3)
+{
+    DTEST_LOG << "GetMissionInfos_012 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, {
+        CreateUtDstbMissionInfo(UT_MISSION_ID_SECOND),
+        CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST),
+    });
+    std::vector<AAFwk::MissionInfo> missionInfos;
+    auto ret = mgr.GetMissionInfos(DEVICE_ID, NORMAL_NUM_MISSIONS, missionInfos);
+    EXPECT_EQ(ret, ERR_OK);
+    ASSERT_EQ(missionInfos.size(), 2u);
+    EXPECT_EQ(missionInfos[0].id, UT_MISSION_ID_SECOND);
+    EXPECT_EQ(missionInfos[1].id, UT_MISSION_ID_FIRST);
+    DTEST_LOG << "GetMissionInfos_012 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetMissionInfos_013
+ * @tc.desc: GetMissionInfos returns null object when only another uuid is cached
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetMissionInfos_013, TestSize.Level3)
+{
+    DTEST_LOG << "GetMissionInfos_013 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    channel->uuid_ = UT_MISSION_OTHER_UUID;
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    channel->uuid_ = UT_MISSION_REMOTE_UUID;
+    std::vector<AAFwk::MissionInfo> missionInfos;
+    EXPECT_EQ(mgr.GetMissionInfos(DEVICE_ID, NORMAL_NUM_MISSIONS, missionInfos), ERR_NULL_OBJECT);
+    EXPECT_TRUE(missionInfos.empty());
+    DTEST_LOG << "GetMissionInfos_013 end" << std::endl;
+}
+
+/**
+ * @tc.name: RebornMissionCache_004
+ * @tc.desc: RebornMissionCache caches the missions of two different uuids independently
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RebornMissionCache_004, TestSize.Level3)
+{
+    DTEST_LOG << "RebornMissionCache_004 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    channel->uuid_ = UT_MISSION_OTHER_UUID;
+    mgr.RebornMissionCache(DEVICE_ID, { CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST) });
+    EXPECT_EQ(mgr.deviceMissionInfos_.size(), 2u);
+    auto iter = mgr.deviceMissionInfos_.find(UT_MISSION_OTHER_UUID);
+    ASSERT_TRUE(iter != mgr.deviceMissionInfos_.end());
+    EXPECT_EQ(iter->second.size(), 1u);
+    DTEST_LOG << "RebornMissionCache_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: RebornMissionCache_005
+ * @tc.desc: RebornMissionCache replaces a smaller cache with the new mission set
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RebornMissionCache_005, TestSize.Level3)
+{
+    DTEST_LOG << "RebornMissionCache_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    std::vector<DstbMissionInfo> twoInfos = {
+        CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST),
+        CreateUtDstbMissionInfo(UT_MISSION_ID_SECOND),
+    };
+    mgr.RebornMissionCache(DEVICE_ID, twoInfos);
+    auto iter = mgr.deviceMissionInfos_.find(UT_MISSION_REMOTE_UUID);
+    ASSERT_TRUE(iter != mgr.deviceMissionInfos_.end());
+    EXPECT_EQ(iter->second.size(), 2u);
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    iter = mgr.deviceMissionInfos_.find(UT_MISSION_REMOTE_UUID);
+    ASSERT_TRUE(iter != mgr.deviceMissionInfos_.end());
+    EXPECT_EQ(iter->second.size(), UT_CACHED_MISSION_COUNT);
+    DTEST_LOG << "RebornMissionCache_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: FetchCachedRemoteMissions_005
+ * @tc.desc: FetchCachedRemoteMissions returns null object after the uuid of the channel changed
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, FetchCachedRemoteMissions_005, TestSize.Level3)
+{
+    DTEST_LOG << "FetchCachedRemoteMissions_005 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    channel->uuid_ = UT_MISSION_OTHER_UUID;
+    std::vector<DstbMissionInfo> missionInfos;
+    EXPECT_EQ(mgr.FetchCachedRemoteMissions(DEVICE_ID, NORMAL_NUM_MISSIONS, missionInfos), ERR_NULL_OBJECT);
+    DTEST_LOG << "FetchCachedRemoteMissions_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: FetchCachedRemoteMissions_006
+ * @tc.desc: FetchCachedRemoteMissions returns the first mission when numMissions is 1
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, FetchCachedRemoteMissions_006, TestSize.Level3)
+{
+    DTEST_LOG << "FetchCachedRemoteMissions_006 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    std::vector<DstbMissionInfo> missionInfos;
+    auto ret = mgr.FetchCachedRemoteMissions(DEVICE_ID, 1, missionInfos);
+    EXPECT_EQ(ret, ERR_NONE);
+    ASSERT_EQ(missionInfos.size(), 1u);
+    EXPECT_EQ(missionInfos[0].id, UT_MISSION_ID_FIRST);
+    DTEST_LOG << "FetchCachedRemoteMissions_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: CleanMissionCache_004
+ * @tc.desc: CleanMissionCache is idempotent when the cache was already cleaned
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, CleanMissionCache_004, TestSize.Level3)
+{
+    DTEST_LOG << "CleanMissionCache_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    mgr.CleanMissionCache(DEVICE_ID);
+    EXPECT_TRUE(mgr.deviceMissionInfos_.empty());
+    EXPECT_NO_FATAL_FAILURE(mgr.CleanMissionCache(DEVICE_ID));
+    EXPECT_TRUE(mgr.deviceMissionInfos_.empty());
+    DTEST_LOG << "CleanMissionCache_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: EnqueueCachedSnapshotInfo_007
+ * @tc.desc: EnqueueCachedSnapshotInfo ignores an empty device id with a valid snapshot
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, EnqueueCachedSnapshotInfo_007, TestSize.Level3)
+{
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_007 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo("", UT_SNAPSHOT_MISSION_ID_FIRST, CreateUtSnapshotWithPixelMap());
+    EXPECT_TRUE(mgr.cachedSnapshotInfos_.empty());
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_007 end" << std::endl;
+}
+
+/**
+ * @tc.name: EnqueueCachedSnapshotInfo_008
+ * @tc.desc: EnqueueCachedSnapshotInfo ignores an empty device id and a null snapshot
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, EnqueueCachedSnapshotInfo_008, TestSize.Level3)
+{
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_008 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo("", UT_SNAPSHOT_MISSION_ID_FIRST, nullptr);
+    EXPECT_TRUE(mgr.cachedSnapshotInfos_.empty());
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_008 end" << std::endl;
+}
+
+/**
+ * @tc.name: EnqueueCachedSnapshotInfo_009
+ * @tc.desc: EnqueueCachedSnapshotInfo evicts the oldest snapshot when all entries are valid
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, EnqueueCachedSnapshotInfo_009, TestSize.Level3)
+{
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_009 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    for (size_t index = 1; index <= UT_SNAPSHOT_CACHE_LIMIT; ++index) {
+        std::string indexStr = std::to_string(index);
+        if (index < UT_SNAPSHOT_CACHE_LIMIT) {
+            indexStr = "0" + indexStr;
+        }
+        mgr.EnqueueCachedSnapshotInfo("ut-full2-" + indexStr, static_cast<int32_t>(index),
+            CreateUtSnapshotWithoutPixelMap());
+    }
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), UT_SNAPSHOT_CACHE_LIMIT);
+    mgr.EnqueueCachedSnapshotInfo("ut-full2-new", UT_SNAPSHOT_MISSION_ID_FIRST, CreateUtSnapshotWithPixelMap());
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), UT_SNAPSHOT_CACHE_LIMIT);
+    EXPECT_FALSE(HasUtSnapshotCacheEntry(CreateUtSnapshotKey("ut-full2-01", 1)));
+    EXPECT_TRUE(HasUtSnapshotCacheEntry(CreateUtSnapshotKey("ut-full2-new", UT_SNAPSHOT_MISSION_ID_FIRST)));
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_009 end" << std::endl;
+}
+
+/**
+ * @tc.name: EnqueueCachedSnapshotInfo_010
+ * @tc.desc: EnqueueCachedSnapshotInfo keeps a single entry when the same key is enqueued repeatedly
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, EnqueueCachedSnapshotInfo_010, TestSize.Level3)
+{
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_010 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    for (int32_t count = 0; count < 2; ++count) {
+        mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST,
+            CreateUtSnapshotWithoutPixelMap());
+    }
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, CreateUtSnapshotWithPixelMap());
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), 1u);
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_010 end" << std::endl;
+}
+
+/**
+ * @tc.name: EnqueueCachedSnapshotInfo_011
+ * @tc.desc: EnqueueCachedSnapshotInfo caches two missions of the same device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, EnqueueCachedSnapshotInfo_011, TestSize.Level3)
+{
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_011 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, CreateUtSnapshotWithoutPixelMap());
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_SECOND, CreateUtSnapshotWithoutPixelMap());
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), 2u);
+    DTEST_LOG << "EnqueueCachedSnapshotInfo_011 end" << std::endl;
+}
+
+/**
+ * @tc.name: DequeueCachedSnapshotInfo_005
+ * @tc.desc: DequeueCachedSnapshotInfo returns nullptr for an empty device id
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DequeueCachedSnapshotInfo_005, TestSize.Level3)
+{
+    DTEST_LOG << "DequeueCachedSnapshotInfo_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    EXPECT_EQ(DistributedSchedMissionManager::GetInstance().DequeueCachedSnapshotInfo("",
+        UT_SNAPSHOT_MISSION_ID_FIRST).get(), nullptr);
+    DTEST_LOG << "DequeueCachedSnapshotInfo_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: DequeueCachedSnapshotInfo_006
+ * @tc.desc: DequeueCachedSnapshotInfo returns nullptr after the cached snapshot was deleted
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DequeueCachedSnapshotInfo_006, TestSize.Level3)
+{
+    DTEST_LOG << "DequeueCachedSnapshotInfo_006 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(UT_MISSION_REMOTE_UUID, UT_SNAPSHOT_MISSION_ID_FIRST,
+        CreateUtSnapshotWithoutPixelMap());
+    mgr.DeleteCachedSnapshotInfo(DEVICE_ID);
+    EXPECT_EQ(mgr.DequeueCachedSnapshotInfo(UT_MISSION_REMOTE_UUID, UT_SNAPSHOT_MISSION_ID_FIRST).get(),
+        nullptr);
+    DTEST_LOG << "DequeueCachedSnapshotInfo_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: DequeueCachedSnapshotInfo_007
+ * @tc.desc: DequeueCachedSnapshotInfo consumes two snapshots of the same device one by one
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DequeueCachedSnapshotInfo_007, TestSize.Level3)
+{
+    DTEST_LOG << "DequeueCachedSnapshotInfo_007 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, CreateUtSnapshotWithoutPixelMap());
+    mgr.EnqueueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_SECOND, CreateUtSnapshotWithoutPixelMap());
+    EXPECT_TRUE(mgr.DequeueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST) != nullptr);
+    EXPECT_EQ(mgr.cachedSnapshotInfos_.size(), 1u);
+    EXPECT_TRUE(mgr.DequeueCachedSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_SECOND) != nullptr);
+    EXPECT_TRUE(mgr.cachedSnapshotInfos_.empty());
+    DTEST_LOG << "DequeueCachedSnapshotInfo_007 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeleteCachedSnapshotInfo_005
+ * @tc.desc: DeleteCachedSnapshotInfo is idempotent when the cache is already empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeleteCachedSnapshotInfo_005, TestSize.Level3)
+{
+    DTEST_LOG << "DeleteCachedSnapshotInfo_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(UT_MISSION_REMOTE_UUID, UT_SNAPSHOT_MISSION_ID_FIRST,
+        CreateUtSnapshotWithoutPixelMap());
+    mgr.DeleteCachedSnapshotInfo(DEVICE_ID);
+    EXPECT_TRUE(mgr.cachedSnapshotInfos_.empty());
+    EXPECT_NO_FATAL_FAILURE(mgr.DeleteCachedSnapshotInfo(DEVICE_ID));
+    EXPECT_TRUE(mgr.cachedSnapshotInfos_.empty());
+    DTEST_LOG << "DeleteCachedSnapshotInfo_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: MissionSnapshotDestroyed_003
+ * @tc.desc: MissionSnapshotDestroyed returns null object for missionId 0 without data storage
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, MissionSnapshotDestroyed_003, TestSize.Level3)
+{
+    DTEST_LOG << "MissionSnapshotDestroyed_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    EXPECT_EQ(DistributedSchedMissionManager::GetInstance().MissionSnapshotDestroyed(0), ERR_NULL_OBJECT);
+    DTEST_LOG << "MissionSnapshotDestroyed_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: RemoveSnapshotInfo_002
+ * @tc.desc: RemoveSnapshotInfo returns null object for missionId 0 without data storage
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RemoveSnapshotInfo_002, TestSize.Level3)
+{
+    DTEST_LOG << "RemoveSnapshotInfo_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    EXPECT_EQ(DistributedSchedMissionManager::GetInstance().RemoveSnapshotInfo(DEVICE_ID, 0),
+        ERR_NULL_OBJECT);
+    DTEST_LOG << "RemoveSnapshotInfo_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetRemoteMissionSnapshotInfo_006
+ * @tc.desc: GetRemoteMissionSnapshotInfo returns null object after the cached snapshot was deleted
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, GetRemoteMissionSnapshotInfo_006, TestSize.Level3)
+{
+    DTEST_LOG << "GetRemoteMissionSnapshotInfo_006 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.EnqueueCachedSnapshotInfo(UT_MISSION_REMOTE_UUID, UT_SNAPSHOT_MISSION_ID_FIRST,
+        CreateUtSnapshotWithoutPixelMap());
+    mgr.DeleteCachedSnapshotInfo(DEVICE_ID);
+    std::unique_ptr<AAFwk::MissionSnapshot> missionSnapshot;
+    EXPECT_EQ(mgr.GetRemoteMissionSnapshotInfo(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST, missionSnapshot),
+        ERR_NULL_OBJECT);
+    DTEST_LOG << "GetRemoteMissionSnapshotInfo_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeviceOnlineNotify_004
+ * @tc.desc: DeviceOnlineNotify still removes the pending task when the uuid of the device is empty
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeviceOnlineNotify_004, TestSize.Level3)
+{
+    DTEST_LOG << "DeviceOnlineNotify_004 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    channel->uuid_.clear();
+    EXPECT_NO_FATAL_FAILURE(DistributedSchedMissionManager::GetInstance().DeviceOnlineNotify(DEVICE_ID));
+    EXPECT_EQ(channel->uuidQueryCount_.load(), 1);
+    DTEST_LOG << "DeviceOnlineNotify_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeviceOfflineNotify_005
+ * @tc.desc: DeviceOfflineNotify cleans the listener entry and the mission cache of the device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeviceOfflineNotify_005, TestSize.Level3)
+{
+    DTEST_LOG << "DeviceOfflineNotify_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    sptr<IRemoteObject> nullListener = nullptr;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(nullListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    EXPECT_NO_FATAL_FAILURE(mgr.DeviceOfflineNotify(DEVICE_ID));
+    EXPECT_TRUE(mgr.listenDeviceMap_.empty());
+    EXPECT_TRUE(mgr.deviceMissionInfos_.empty());
+    DTEST_LOG << "DeviceOfflineNotify_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeviceOfflineNotify_006
+ * @tc.desc: DeviceOfflineNotify keeps the cached remote dms of another device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeviceOfflineNotify_006, TestSize.Level3)
+{
+    DTEST_LOG << "DeviceOfflineNotify_006 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID_FALSE] = CreateUtMockRemoteDms();
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.DeviceOfflineNotify(DEVICE_ID));
+    EXPECT_EQ(mgr.remoteDmsMap_.size(), 1u);
+    EXPECT_EQ(mgr.remoteDmsMap_.count(DEVICE_ID_FALSE), 1u);
+    DTEST_LOG << "DeviceOfflineNotify_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeleteDataStorage_005
+ * @tc.desc: DeleteDataStorage returns early for a delayed delete without data storage
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, DeleteDataStorage_005, TestSize.Level3)
+{
+    DTEST_LOG << "DeleteDataStorage_005 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    EXPECT_NO_FATAL_FAILURE(DistributedSchedMissionManager::GetInstance().DeleteDataStorage(DEVICE_ID, true));
+    EXPECT_EQ(channel->uuidQueryCount_.load(), 0);
+    DTEST_LOG << "DeleteDataStorage_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyRemoteDied_002
+ * @tc.desc: NotifyRemoteDied keeps the data storage instance when a valid remote died
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyRemoteDied_002, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyRemoteDied_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    auto dataStorage = std::make_shared<DistributedDataStorage>();
+    mgr.distributedDataStorage_ = dataStorage;
+    sptr<IRemoteObject> listener = new RemoteMissionListenerTest();
+    wptr<IRemoteObject> remote = listener;
+    EXPECT_NO_FATAL_FAILURE(mgr.NotifyRemoteDied(remote));
+    EXPECT_EQ(mgr.distributedDataStorage_, dataStorage);
+    DTEST_LOG << "NotifyRemoteDied_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: CleanMissionResources_004
+ * @tc.desc: CleanMissionResources removes all listeners of the offline device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, CleanMissionResources_004, TestSize.Level3)
+{
+    DTEST_LOG << "CleanMissionResources_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> firstListener = new RemoteMissionListenerTest();
+    sptr<IRemoteObject> secondListener = new RemoteMissionListenerTest();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(firstListener);
+        listenerInfo.Emplace(secondListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.CleanMissionResources(DEVICE_ID));
+    EXPECT_TRUE(mgr.listenDeviceMap_.empty());
+    DTEST_LOG << "CleanMissionResources_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnMissionListenerDied_005
+ * @tc.desc: OnMissionListenerDied only touches the device entry of the died listener
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnMissionListenerDied_005, TestSize.Level3)
+{
+    DTEST_LOG << "OnMissionListenerDied_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> diedListener = new RemoteMissionListenerTest();
+    sptr<IRemoteObject> otherListener = new RemoteMissionListenerTest();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo firstInfo;
+        firstInfo.Emplace(diedListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = firstInfo;
+        ListenerInfo secondInfo;
+        secondInfo.Emplace(otherListener);
+        mgr.listenDeviceMap_[Str8ToStr16(DEVICE_ID_FALSE)] = secondInfo;
+    }
+    mgr.OnMissionListenerDied(diedListener);
+    EXPECT_EQ(mgr.listenDeviceMap_.size(), 1u);
+    EXPECT_EQ(mgr.listenDeviceMap_.count(Str8ToStr16(DEVICE_ID_FALSE)), 1u);
+    DTEST_LOG << "OnMissionListenerDied_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnMissionListenerDied_006
+ * @tc.desc: OnMissionListenerDied erases the device entry after both listeners died
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, OnMissionListenerDied_006, TestSize.Level3)
+{
+    DTEST_LOG << "OnMissionListenerDied_006 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> firstListener = new RemoteMissionListenerTest();
+    sptr<IRemoteObject> secondListener = new RemoteMissionListenerTest();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(firstListener);
+        listenerInfo.Emplace(secondListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = listenerInfo;
+    }
+    mgr.OnMissionListenerDied(firstListener);
+    EXPECT_EQ(mgr.listenDeviceMap_.size(), 1u);
+    mgr.OnMissionListenerDied(secondListener);
+    EXPECT_TRUE(mgr.listenDeviceMap_.empty());
+    DTEST_LOG << "OnMissionListenerDied_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: ListenerDeathRecipient_002
+ * @tc.desc: ListenerDeathRecipient keeps the device entries for an unregistered listener
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, ListenerDeathRecipient_002, TestSize.Level3)
+{
+    DTEST_LOG << "ListenerDeathRecipient_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    ASSERT_TRUE(mgr.listenerDeath_ != nullptr);
+    sptr<IRemoteObject> unregisteredListener = new RemoteMissionListenerTest();
+    wptr<IRemoteObject> remote = unregisteredListener;
+    EXPECT_NO_FATAL_FAILURE(mgr.listenerDeath_->OnRemoteDied(remote));
+    EXPECT_TRUE(mgr.listenDeviceMap_.empty());
+    DTEST_LOG << "ListenerDeathRecipient_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: RemoteDmsDeathRecipient_002
+ * @tc.desc: RemoteDmsDeathRecipient keeps the cache for an uncached remote dms
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RemoteDmsDeathRecipient_002, TestSize.Level3)
+{
+    DTEST_LOG << "RemoteDmsDeathRecipient_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    ASSERT_TRUE(mgr.remoteDmsRecipient_ != nullptr);
+    sptr<IRemoteObject> uncachedRemote = new MockDistributedSched();
+    wptr<IRemoteObject> remote = uncachedRemote;
+    EXPECT_NO_FATAL_FAILURE(mgr.remoteDmsRecipient_->OnRemoteDied(remote));
+    EXPECT_TRUE(mgr.remoteDmsMap_.empty());
+    DTEST_LOG << "RemoteDmsDeathRecipient_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: RegisterMissionListener_005
+ * @tc.desc: RegisterMissionListener keeps one entry per device for the same listener
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, RegisterMissionListener_005, TestSize.Level3)
+{
+    DTEST_LOG << "RegisterMissionListener_005 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.Init();
+    sptr<IRemoteObject> listener = new RemoteMissionListenerTest();
+    EXPECT_EQ(mgr.RegisterMissionListener(U16DEVICE_ID, listener), ERR_NONE);
+    EXPECT_EQ(mgr.RegisterMissionListener(Str8ToStr16(DEVICE_ID_FALSE), listener), ERR_NONE);
+    EXPECT_EQ(mgr.listenDeviceMap_.size(), 2u);
+    EXPECT_EQ(mgr.listenDeviceMap_.count(U16DEVICE_ID), 1u);
+    EXPECT_EQ(mgr.listenDeviceMap_.count(Str8ToStr16(DEVICE_ID_FALSE)), 1u);
+    DTEST_LOG << "RegisterMissionListener_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: StopSyncMissionsFromRemote_006
+ * @tc.desc: StopSyncMissionsFromRemote keeps the registered flag when a device is still syncing
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, StopSyncMissionsFromRemote_006, TestSize.Level3)
+{
+    DTEST_LOG << "StopSyncMissionsFromRemote_006 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.isRegMissionChange_ = true;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteSyncDeviceLock_);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID_FALSE);
+    }
+    mgr.StopSyncMissionsFromRemote(DEVICE_ID);
+    EXPECT_EQ(mgr.remoteSyncDeviceSet_.size(), 1u);
+    EXPECT_TRUE(mgr.isRegMissionChange_.load());
+    EXPECT_EQ(channel->unregisterCount_.load(), 0);
+    DTEST_LOG << "StopSyncMissionsFromRemote_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: StopSyncRemoteMissions_003
+ * @tc.desc: StopSyncRemoteMissions returns success when the device goes offline without any cache
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, StopSyncRemoteMissions_003, TestSize.Level3)
+{
+    DTEST_LOG << "StopSyncRemoteMissions_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    EXPECT_EQ(mgr.StopSyncRemoteMissions(DEVICE_ID, true), ERR_NONE);
+    EXPECT_TRUE(mgr.deviceMissionInfos_.empty());
+    DTEST_LOG << "StopSyncRemoteMissions_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: StopSyncRemoteMissions_004
+ * @tc.desc: StopSyncRemoteMissions cleans only the mission cache of the uuid reported by the channel
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, StopSyncRemoteMissions_004, TestSize.Level3)
+{
+    DTEST_LOG << "StopSyncRemoteMissions_004 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    mgr.RebornMissionCache(DEVICE_ID, CreateUtDstbMissionInfos());
+    channel->uuid_ = UT_MISSION_OTHER_UUID;
+    mgr.RebornMissionCache(DEVICE_ID, { CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST) });
+    EXPECT_EQ(mgr.deviceMissionInfos_.size(), 2u);
+    EXPECT_EQ(mgr.StopSyncRemoteMissions(DEVICE_ID, true), ERR_NONE);
+    EXPECT_EQ(mgr.deviceMissionInfos_.size(), 1u);
+    EXPECT_EQ(mgr.deviceMissionInfos_.count(UT_MISSION_REMOTE_UUID), 1u);
+    DTEST_LOG << "StopSyncRemoteMissions_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: StartSyncMissionsFromRemote_005
+ * @tc.desc: StartSyncMissionsFromRemote returns the single local mission without a handler
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, StartSyncMissionsFromRemote_005, TestSize.Level3)
+{
+    DTEST_LOG << "StartSyncMissionsFromRemote_005 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    channel->localMissionInfos_ = { CreateUtDstbMissionInfo(UT_MISSION_ID_FIRST) };
+    CallerInfo callerInfo;
+    callerInfo.sourceDeviceId = DEVICE_ID;
+    std::vector<DstbMissionInfo> missionInfos;
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    auto ret = mgr.StartSyncMissionsFromRemote(callerInfo, missionInfos);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_EQ(missionInfos.size(), 1u);
+    EXPECT_EQ(channel->registerCount_.load(), 0);
+    EXPECT_EQ(mgr.remoteSyncDeviceSet_.count(DEVICE_ID), 1u);
+    DTEST_LOG << "StartSyncMissionsFromRemote_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyMissionsChangedToRemote_005
+ * @tc.desc: NotifyMissionsChangedToRemote skips two offline devices without a handler
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyMissionsChangedToRemote_005, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyMissionsChangedToRemote_005 begin" << std::endl;
+    PrepareMissionUtChannel(false);
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteSyncDeviceLock_);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID_FALSE);
+    }
+    auto ret = mgr.NotifyMissionsChangedToRemote(CreateUtDstbMissionInfos());
+    EXPECT_EQ(ret, ERR_NONE);
+    EXPECT_TRUE(mgr.deviceHandle_.empty());
+    DTEST_LOG << "NotifyMissionsChangedToRemote_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyMissionsChangedToRemote_006
+ * @tc.desc: NotifyMissionsChangedToRemote reuses the handler of the shared uuid for two devices
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyMissionsChangedToRemote_006, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyMissionsChangedToRemote_006 begin" << std::endl;
+    PrepareMissionUtChannel(true);
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteDmsLock_);
+        mgr.remoteDmsMap_[DEVICE_ID] = CreateUtMockRemoteDms();
+        mgr.remoteDmsMap_[DEVICE_ID_FALSE] = CreateUtMockRemoteDms();
+    }
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.remoteSyncDeviceLock_);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID);
+        mgr.remoteSyncDeviceSet_.insert(DEVICE_ID_FALSE);
+    }
+    auto ret = mgr.NotifyMissionsChangedToRemote(CreateUtDstbMissionInfos());
+    EXPECT_EQ(ret, ERR_NONE);
+    EXPECT_EQ(mgr.remoteDmsMap_.size(), 2u);
+    EXPECT_EQ(mgr.deviceHandle_.size(), 1u);
+    DTEST_LOG << "NotifyMissionsChangedToRemote_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: CheckAccessControlForMissions_003
+ * @tc.desc: CheckAccessControlForMissions returns false when only the account id is provided
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, CheckAccessControlForMissions_003, TestSize.Level3)
+{
+    DTEST_LOG << "CheckAccessControlForMissions_003 begin" << std::endl;
+    auto channel = PrepareMissionUtChannel();
+    channel->getLocalDeviceIdRet_ = false;
+    CallerInfo callerInfo;
+    callerInfo.sourceDeviceId = DEVICE_ID;
+    nlohmann::json extraInfoJson;
+    extraInfoJson[Constants::EXTRO_INFO_JSON_KEY_ACCOUNT_ID] = "ut-account-id";
+    callerInfo.extraInfoJson = extraInfoJson;
+    EXPECT_FALSE(DistributedSchedMissionManager::GetInstance().CheckAccessControlForMissions(callerInfo));
+    DTEST_LOG << "CheckAccessControlForMissions_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyMissionsChangedFromRemote_002
+ * @tc.desc: NotifyMissionsChangedFromRemote returns invalid parameters for a device without listener
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyMissionsChangedFromRemote_002, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyMissionsChangedFromRemote_002 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    sptr<IRemoteObject> nullListener = nullptr;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(nullListener);
+        mgr.listenDeviceMap_[Str8ToStr16(DEVICE_ID_FALSE)] = listenerInfo;
+    }
+    CallerInfo callerInfo;
+    callerInfo.sourceDeviceId = DEVICE_ID;
+    auto ret = mgr.NotifyMissionsChangedFromRemote(callerInfo, CreateUtDstbMissionInfos());
+    EXPECT_EQ(ret, INVALID_PARAMETERS_ERR);
+    EXPECT_EQ(mgr.deviceMissionInfos_.size(), 1u);
+    DTEST_LOG << "NotifyMissionsChangedFromRemote_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: HasSyncListener_004
+ * @tc.desc: HasSyncListener returns false for a device whose entry belongs to another device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, HasSyncListener_004, TestSize.Level3)
+{
+    DTEST_LOG << "HasSyncListener_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.called = true;
+        mgr.listenDeviceMap_[Str8ToStr16(DEVICE_ID_FALSE)] = listenerInfo;
+    }
+    EXPECT_FALSE(mgr.HasSyncListener(DEVICE_ID));
+    DTEST_LOG << "HasSyncListener_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifySnapshotChanged_004
+ * @tc.desc: NotifySnapshotChanged does nothing when only another device has a listener
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifySnapshotChanged_004, TestSize.Level3)
+{
+    DTEST_LOG << "NotifySnapshotChanged_004 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    sptr<IRemoteObject> nullListener = nullptr;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo listenerInfo;
+        listenerInfo.Emplace(nullListener);
+        mgr.listenDeviceMap_[Str8ToStr16(DEVICE_ID_FALSE)] = listenerInfo;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.NotifySnapshotChanged(DEVICE_ID, UT_SNAPSHOT_MISSION_ID_FIRST));
+    EXPECT_EQ(mgr.listenDeviceMap_.size(), 1u);
+    DTEST_LOG << "NotifySnapshotChanged_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyNetDisconnectOffline_003
+ * @tc.desc: NotifyNetDisconnectOffline walks the null listeners of two devices
+ * @tc.type: FUNC
+ */
+HWTEST_F(DMSMissionManagerTest, NotifyNetDisconnectOffline_003, TestSize.Level3)
+{
+    DTEST_LOG << "NotifyNetDisconnectOffline_003 begin" << std::endl;
+    PrepareMissionUtChannel();
+    auto& mgr = DistributedSchedMissionManager::GetInstance();
+    sptr<IRemoteObject> nullListener = nullptr;
+    {
+        std::lock_guard<std::mutex> autoLock(mgr.listenDeviceLock_);
+        ListenerInfo firstInfo;
+        firstInfo.Emplace(nullListener);
+        mgr.listenDeviceMap_[U16DEVICE_ID] = firstInfo;
+        ListenerInfo secondInfo;
+        secondInfo.Emplace(nullListener);
+        mgr.listenDeviceMap_[Str8ToStr16(DEVICE_ID_FALSE)] = secondInfo;
+    }
+    EXPECT_NO_FATAL_FAILURE(mgr.NotifyNetDisconnectOffline());
+    EXPECT_EQ(mgr.listenDeviceMap_.size(), 2u);
+    DTEST_LOG << "NotifyNetDisconnectOffline_003 end" << std::endl;
 }
 
 } // namespace DistributedSchedule
