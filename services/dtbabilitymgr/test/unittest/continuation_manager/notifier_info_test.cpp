@@ -15,6 +15,8 @@
 
 #include "notifier_info_test.h"
 
+#include "iremote_object.h"
+#include "mock_remote_stub.h"
 #include "test_log.h"
 
 using namespace testing;
@@ -25,6 +27,11 @@ namespace DistributedSchedule {
 namespace {
 const std::string CB_TYPE_CONNECT = "deviceSelected";
 const std::string CB_TYPE_DISCONNECT = "deviceUnselected";
+const std::string CALLBACK_TYPE1 = "deviceSelected";
+const std::string CALLBACK_TYPE2 = "deviceUnselected";
+const std::string INVALID_CALLBACK_TYPE = "deviceCancel";
+const std::string EMPTY_CALLBACK_TYPE = "";
+const std::string TEST_DEVICE_ID = "test deviceId";
 }
 
 void NotifierInfoTest::SetUpTestCase()
@@ -39,6 +46,7 @@ void NotifierInfoTest::TearDownTestCase()
 
 void NotifierInfoTest::SetUp()
 {
+    notifierInfo_ = NotifierInfo();
     DTEST_LOG << "NotifierInfoTest::SetUp" << std::endl;
 }
 
@@ -204,6 +212,171 @@ HWTEST_F(NotifierInfoTest, NotifierInfoTest_010, TestSize.Level3)
     EXPECT_NO_FATAL_FAILURE(info.RemoveDeathRecipient(recipient, CB_TYPE_CONNECT));
     EXPECT_NO_FATAL_FAILURE(info.RemoveDeathRecipient(recipient, CB_TYPE_DISCONNECT));
     DTEST_LOG << "NotifierInfoTest_010 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_011
+ * @tc.desc: test IsNotifierMapEmpty with non-empty map
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_011, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_011 begin" << std::endl;
+    sptr<MockRemoteStub> mockStub = new MockRemoteStub();
+    notifierInfo_.SetNotifier(CALLBACK_TYPE1, mockStub->AsObject());
+    bool result = notifierInfo_.IsNotifierMapEmpty();
+    EXPECT_EQ(false, result);
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_011 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_012
+ * @tc.desc: test IsNotifierMapEmpty after adding and removing notifier
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_012, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_012 begin" << std::endl;
+    sptr<MockRemoteStub> mockStub = new MockRemoteStub();
+    notifierInfo_.SetNotifier(CALLBACK_TYPE1, mockStub->AsObject());
+    EXPECT_EQ(false, notifierInfo_.IsNotifierMapEmpty());
+    notifierInfo_.DeleteNotifier(CALLBACK_TYPE1);
+    EXPECT_EQ(true, notifierInfo_.IsNotifierMapEmpty());
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_012 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_013
+ * @tc.desc: test RemoveDeathRecipient with empty cbType (removes from all notifiers)
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_013, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_013 begin" << std::endl;
+    sptr<MockRemoteStub> mockStub1 = new MockRemoteStub();
+    sptr<MockRemoteStub> mockStub2 = new MockRemoteStub();
+    notifierInfo_.SetNotifier(CALLBACK_TYPE1, mockStub1->AsObject());
+    notifierInfo_.SetNotifier(CALLBACK_TYPE2, mockStub2->AsObject());
+    sptr<IRemoteObject::DeathRecipient> deathRecipient = nullptr;
+    notifierInfo_.RemoveDeathRecipient(deathRecipient, EMPTY_CALLBACK_TYPE);
+    EXPECT_NE(nullptr, notifierInfo_.GetNotifier(CALLBACK_TYPE1));
+    EXPECT_NE(nullptr, notifierInfo_.GetNotifier(CALLBACK_TYPE2));
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_013 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_014
+ * @tc.desc: test RemoveDeathRecipient with specific cbType
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_014, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_014 begin" << std::endl;
+    sptr<MockRemoteStub> mockStub1 = new MockRemoteStub();
+    sptr<MockRemoteStub> mockStub2 = new MockRemoteStub();
+    notifierInfo_.SetNotifier(CALLBACK_TYPE1, mockStub1->AsObject());
+    notifierInfo_.SetNotifier(CALLBACK_TYPE2, mockStub2->AsObject());
+    sptr<IRemoteObject::DeathRecipient> deathRecipient = nullptr;
+    notifierInfo_.RemoveDeathRecipient(deathRecipient, CALLBACK_TYPE1);
+    EXPECT_NE(nullptr, notifierInfo_.GetNotifier(CALLBACK_TYPE1));
+    EXPECT_NE(nullptr, notifierInfo_.GetNotifier(CALLBACK_TYPE2));
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_014 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_015
+ * @tc.desc: test RemoveDeathRecipient with non-existent cbType
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_015, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_015 begin" << std::endl;
+    sptr<IRemoteObject::DeathRecipient> deathRecipient = nullptr;
+    notifierInfo_.RemoveDeathRecipient(deathRecipient, INVALID_CALLBACK_TYPE);
+    EXPECT_EQ(nullptr, notifierInfo_.GetNotifier(INVALID_CALLBACK_TYPE));
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_015 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_016
+ * @tc.desc: test GetConnectStatusInfo when not set
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_016, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_016 begin" << std::endl;
+    notifierInfo_.connectStatusInfo_ = nullptr;
+    std::shared_ptr<ConnectStatusInfo> result = notifierInfo_.GetConnectStatusInfo();
+    EXPECT_EQ(nullptr, result);
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_016 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_017
+ * @tc.desc: test SetConnectStatusInfo and GetConnectStatusInfo
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_017, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_017 begin" << std::endl;
+    std::shared_ptr<ConnectStatusInfo> connectStatusInfo =
+        std::make_shared<ConnectStatusInfo>(TEST_DEVICE_ID, DeviceConnectStatus::CONNECTING);
+    notifierInfo_.SetConnectStatusInfo(connectStatusInfo);
+    std::shared_ptr<ConnectStatusInfo> result = notifierInfo_.GetConnectStatusInfo();
+    ASSERT_NE(nullptr, result);
+    EXPECT_EQ(TEST_DEVICE_ID, result->GetDeviceId());
+    EXPECT_EQ(DeviceConnectStatus::CONNECTING, result->GetDeviceConnectStatus());
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_017 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_018
+ * @tc.desc: test SetConnectStatusInfo with nullptr
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_018, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_018 begin" << std::endl;
+    std::shared_ptr<ConnectStatusInfo> connectStatusInfo =
+        std::make_shared<ConnectStatusInfo>(TEST_DEVICE_ID, DeviceConnectStatus::IDLE);
+    notifierInfo_.SetConnectStatusInfo(connectStatusInfo);
+    notifierInfo_.SetConnectStatusInfo(nullptr);
+    std::shared_ptr<ConnectStatusInfo> result = notifierInfo_.GetConnectStatusInfo();
+    EXPECT_EQ(nullptr, result);
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_018 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_019
+ * @tc.desc: test overwriting a notifier with the same callback type
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_019, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_019 begin" << std::endl;
+    sptr<MockRemoteStub> mockStub1 = new MockRemoteStub();
+    sptr<MockRemoteStub> mockStub2 = new MockRemoteStub();
+    notifierInfo_.SetNotifier(CALLBACK_TYPE1, mockStub1->AsObject());
+    notifierInfo_.SetNotifier(CALLBACK_TYPE1, mockStub2->AsObject());
+    sptr<IRemoteObject> result = notifierInfo_.GetNotifier(CALLBACK_TYPE1);
+    EXPECT_EQ(mockStub2->AsObject(), result);
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_019 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifierInfoTest_020
+ * @tc.desc: test clearing notifierMap_ directly and checking IsNotifierMapEmpty
+ * @tc.type: FUNC
+ */
+HWTEST_F(NotifierInfoTest, NotifierInfoTest_020, TestSize.Level3)
+{
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_020 begin" << std::endl;
+    sptr<MockRemoteStub> mockStub = new MockRemoteStub();
+    notifierInfo_.SetNotifier(CALLBACK_TYPE1, mockStub->AsObject());
+    EXPECT_EQ(false, notifierInfo_.IsNotifierMapEmpty());
+    notifierInfo_.notifierMap_.clear();
+    EXPECT_EQ(true, notifierInfo_.IsNotifierMapEmpty());
+    DTEST_LOG << "NotifierInfoTest NotifierInfoTest_020 end" << std::endl;
 }
 } // namespace DistributedSchedule
 } // namespace OHOS

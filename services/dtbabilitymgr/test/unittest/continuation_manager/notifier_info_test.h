@@ -29,6 +29,7 @@ public:
     static void TearDownTestCase();
     void SetUp();
     void TearDown();
+    NotifierInfo notifierInfo_;
 };
 } // namespace DistributedSchedule
 } // namespace OHOS

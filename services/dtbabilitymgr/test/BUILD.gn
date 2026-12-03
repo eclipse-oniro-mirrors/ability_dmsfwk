@@ -81,11 +81,17 @@ dtbabilitymgr_sources = [
 ]
 
 ohos_unittest("continuationmanagertest") {
+  cflags = [ "-Dprivate=public" ]
   module_out_path = module_output_path
   sources = [
     "${distributed_service}/dtbschedmgr/test/unittest/distributed_sched_test_util.cpp",
     "unittest/continuation_manager/app_connection_stub_test.cpp",
+    "unittest/continuation_manager/connect_status_info_test.cpp",
+    "unittest/continuation_manager/continuation_extra_params_test.cpp",
     "unittest/continuation_manager/continuation_manager_test.cpp",
+    "unittest/continuation_manager/continuation_result_test.cpp",
+    "unittest/continuation_manager/notifier_death_recipient_test.cpp",
+    "unittest/continuation_manager/notifier_info_test.cpp",
   ]
   sources += dtbabilitymgr_sources
   configs = [
