@@ -19,6 +19,8 @@
 #include "gtest/gtest.h"
 
 #include "continuation_manager/notifier_death_recipient.h"
+#include "continuation_manager/notifier_info.h"
+#include "distributed_ability_manager_service.h"
 
 namespace OHOS {
 namespace DistributedSchedule {
@@ -28,6 +30,7 @@ public:
     static void TearDownTestCase();
     void SetUp();
     void TearDown();
+    sptr<NotifierDeathRecipient> notifierDeathRecipient_;
 };
 } // namespace DistributedSchedule
 } // namespace OHOS

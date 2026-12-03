@@ -1277,12 +1277,14 @@ napi_value JsAbilityConnectionManager::Reject(napi_env env, napi_callback_info i
     std::string token;
     if (!JsToString(env, argv[ARG_INDEX_ZERO], "token", token)) {
         HILOGE("Failed to unwrap token.");
+        CreateBusinessError(env, ERR_INVALID_PARAMETERS);
         return nullptr;
     }
 
     std::string reason;
     if (!JsToString(env, argv[ARG_INDEX_ONE], "reason", reason)) {
         HILOGE("Failed to unwrap reason.");
+        CreateBusinessError(env, ERR_INVALID_PARAMETERS);
         return nullptr;
     }
 
@@ -1297,30 +1299,30 @@ napi_value JsAbilityConnectionManager::Reject(napi_env env, napi_callback_info i
 napi_value JsAbilityConnectionManager::SendMessage(napi_env env, napi_callback_info info)
 {
     HILOGI("called.");
-    napi_deferred deferred;
-    napi_value promise = nullptr;
-    ABILITY_DMSFWK_CALL(napi_create_promise(env, &deferred, &promise));
-
     GET_PARAMS(env, info, ARG_COUNT_TWO);
     if (argc != ARG_COUNT_TWO) {
         HILOGE("CheckArgsCount failed.");
         CreateBusinessError(env, ERR_INVALID_PARAMETERS);
-        return promise;
+        return nullptr;
     }
 
     int32_t sessionId = -1;
     if (!JsToInt32(env, argv[ARG_INDEX_ZERO], "sessionId", sessionId)) {
         HILOGE("Failed to unwrap sessionId.");
         CreateBusinessError(env, ERR_INVALID_PARAMETERS);
-        return promise;
+        return nullptr;
     }
 
     std::string msg;
     if (!JsToString(env, argv[ARG_INDEX_ONE], "msg", msg)) {
         HILOGE("Failed to unwrap msg.");
         CreateBusinessError(env, ERR_INVALID_PARAMETERS);
-        return promise;
+        return nullptr;
     }
+
+    napi_deferred deferred;
+    napi_value promise = nullptr;
+    ABILITY_DMSFWK_CALL(napi_create_promise(env, &deferred, &promise));
 
     HILOGI("start send message.");
     int32_t ret = AbilityConnectionManager::GetInstance().SendMessage(sessionId, msg);
@@ -1338,31 +1340,21 @@ napi_value JsAbilityConnectionManager::SendMessage(napi_env env, napi_callback_i
     return promise;
 }
 
-void JsAbilityConnectionManager::ExecuteSendMessage(napi_env env, void *data)
-{
-    AsyncCallbackInfo* asyncData = static_cast<AsyncCallbackInfo*>(data);
-    asyncData->result = AbilityConnectionManager::GetInstance().SendMessage(asyncData->sessionId, asyncData->msg);
-}
-
 napi_value JsAbilityConnectionManager::SendData(napi_env env, napi_callback_info info)
 {
     HILOGI("called.");
-    napi_deferred deferred;
-    napi_value promise = nullptr;
-    ABILITY_DMSFWK_CALL(napi_create_promise(env, &deferred, &promise));
-
     GET_PARAMS(env, info, ARG_COUNT_TWO);
     if (argc != ARG_COUNT_TWO) {
         HILOGE("CheckArgsCount failed.");
         CreateBusinessError(env, ERR_INVALID_PARAMETERS);
-        return promise;
+        return nullptr;
     }
 
     int32_t sessionId = -1;
     if (!JsToInt32(env, argv[ARG_INDEX_ZERO], "sessionId", sessionId)) {
         HILOGE("Failed to unwrap sessionId.");
         CreateBusinessError(env, ERR_INVALID_PARAMETERS);
-        return promise;
+        return nullptr;
     }
 
     void *data;
@@ -1380,6 +1372,9 @@ napi_value JsAbilityConnectionManager::SendData(napi_env env, napi_callback_info
         return nullptr;
     }
 
+    napi_deferred deferred;
+    napi_value promise = nullptr;
+    ABILITY_DMSFWK_CALL(napi_create_promise(env, &deferred, &promise));
     AsyncCallbackInfo* asyncCallbackInfo = new AsyncCallbackInfo();
     asyncCallbackInfo->deferred = deferred;
     asyncCallbackInfo->sessionId = sessionId;
