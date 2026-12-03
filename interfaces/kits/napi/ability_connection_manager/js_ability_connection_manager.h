@@ -119,7 +119,6 @@ private:
     static void ExecuteConnect(napi_env env, void *data);
     static void CompleteAsyncConnectWork(napi_env env, napi_status status, void* data);
     static void ExecuteAcceptConnect(napi_env env, void *data);
-    static void ExecuteSendMessage(napi_env env, void *data);
     static void ExecuteSendData(napi_env env, void *data);
     static void ExecuteSendImage(napi_env env, void *data);
     static void CompleteAsyncWork(napi_env env, napi_status status, void* data);
