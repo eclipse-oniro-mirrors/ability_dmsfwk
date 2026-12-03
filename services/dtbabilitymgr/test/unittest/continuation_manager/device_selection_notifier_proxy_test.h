@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 
 #include "continuation_manager/device_selection_notifier_proxy.h"
+#include "continuation_result.h"
 #include "mock_remote_stub.h"
 
 namespace OHOS {
@@ -45,6 +46,7 @@ public:
     void TearDown();
     sptr<MockRecordingRemote> remote_;
     std::shared_ptr<DeviceSelectionNotifierProxy> proxy_;
+    sptr<IRemoteObject> impl_;
 };
 } // namespace DistributedSchedule
 } // namespace OHOS

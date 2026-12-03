@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 
 #include "device_selection_notifier_stub.h"
+#include "continuation_result.h"
 
 namespace OHOS {
 namespace DistributedSchedule {
@@ -47,6 +48,20 @@ public:
     void SetUp();
     void TearDown();
     sptr<MockDeviceSelectionNotifier> notifierStub_;
+};
+
+class DeviceSelectionNotifierStubTestImpl : public DeviceSelectionNotifierStub {
+public:
+    DeviceSelectionNotifierStubTestImpl() = default;
+    ~DeviceSelectionNotifierStubTestImpl() = default;
+
+    void OnDeviceConnect(const std::vector<ContinuationResult>& continuationResults) override;
+    void OnDeviceDisconnect(const std::vector<ContinuationResult>& continuationResults) override;
+
+    int32_t connectCount = 0;
+    int32_t disconnectCount = 0;
+    std::vector<ContinuationResult> lastConnectResults;
+    std::vector<ContinuationResult> lastDisconnectResults;
 };
 } // namespace DistributedSchedule
 } // namespace OHOS
