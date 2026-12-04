@@ -262,16 +262,30 @@ void DSchedCollabManager::HandleGetSinkCollabVersion(const DSchedCollabInfo &inf
 {
     HILOGI("called");
     const std::string collabToken = info.collabToken_;
-    auto newCollab = std::make_shared<DSchedCollab>(collabToken, info);
-    newCollab->Init();
-    newCollab->UpdateState(SOURCE_GET_PEER_VERSION_STATE);
     {
+        // Capacity is checked BEFORE make_shared/Init: a rejected request must not pay for the
+        // dedicated event thread spawned by Init (the limit is reached exactly in flood
+        // scenarios, where per-request thread churn amplifies the load).
         std::unique_lock<std::shared_mutex> writeLock(collabMutex_);
         if (collabs_.size() >= MAX_CONCURRENT_COLLABS) {
             HILOGE("collabs_ size %{public}zu exceeds limit %{public}d", collabs_.size(), MAX_CONCURRENT_COLLABS);
             return;
         }
-        collabs_.insert(std::make_pair(collabToken, newCollab));
+    }
+    auto newCollab = std::make_shared<DSchedCollab>(collabToken, info);
+    newCollab->Init();
+    newCollab->UpdateState(SOURCE_GET_PEER_VERSION_STATE);
+    {
+        std::unique_lock<std::shared_mutex> writeLock(collabMutex_);
+        if (!collabs_.insert(std::make_pair(collabToken, newCollab)).second) {
+            // Duplicate collabToken: the new instance is not registered. Tear it down and stop
+            // here — dispatching the handshake task or registering the timeout would let the
+            // orphan consume resources, and a timeout registered under this token would tear
+            // down the existing in-flight collaboration.
+            HILOGE("insert collab failed, collabToken: %{public}s", GetAnonymStr(collabToken).c_str());
+            newCollab->UnInit();
+            return;
+        }
     }
     newCollab->PostSrcGetPeerVersionTask();
     SetTimeOut(collabToken, COLLAB_TIMEOUT);

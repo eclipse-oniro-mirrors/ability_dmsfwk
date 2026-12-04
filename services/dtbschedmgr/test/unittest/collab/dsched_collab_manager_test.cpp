@@ -246,6 +246,55 @@ HWTEST_F(DSchedCollabManagerTest, CollabMission_004, TestSize.Level3)
 }
 
 /**
+ * @tc.name: HandleGetSinkCollabVersion_001
+ * @tc.desc: test HandleGetSinkCollabVersion rejects the request before creating the collab
+ *           when collabs_ reaches MAX_CONCURRENT_COLLABS
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedCollabManagerTest, HandleGetSinkCollabVersion_001, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedCollabManagerTest HandleGetSinkCollabVersion_001 begin" << std::endl;
+    DSchedCollabManager::GetInstance().collabs_.clear();
+    for (int32_t i = 0; i < MAX_CONCURRENT_COLLABS; ++i) {
+        std::string token = "fullToken" + std::to_string(i);
+        DSchedCollabManager::GetInstance().collabs_.insert(std::make_pair(token, nullptr));
+    }
+    DSchedCollabInfo info;
+    info.srcCollabSessionId_ = 1;
+    info.collabToken_ = "fullTokenX";
+    DSchedCollabManager::GetInstance().HandleGetSinkCollabVersion(info);
+    EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_.size(),
+        static_cast<size_t>(MAX_CONCURRENT_COLLABS));
+    EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_.count("fullTokenX"), static_cast<size_t>(0));
+    DSchedCollabManager::GetInstance().collabs_.clear();
+    DTEST_LOG << "DSchedCollabManagerTest HandleGetSinkCollabVersion_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: HandleGetSinkCollabVersion_002
+ * @tc.desc: test HandleGetSinkCollabVersion tears down the collab and stops when inserting a
+ *           duplicate collabToken fails, leaving the registered instance untouched
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedCollabManagerTest, HandleGetSinkCollabVersion_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedCollabManagerTest HandleGetSinkCollabVersion_002 begin" << std::endl;
+    DSchedCollabManager::GetInstance().collabs_.clear();
+    DSchedCollabInfo registeredInfo;
+    registeredInfo.srcCollabSessionId_ = 1;
+    auto registered = std::make_shared<DSchedCollab>("dupToken", registeredInfo);
+    DSchedCollabManager::GetInstance().collabs_.insert(std::make_pair("dupToken", registered));
+    DSchedCollabInfo info;
+    info.srcCollabSessionId_ = 2;
+    info.collabToken_ = "dupToken";
+    DSchedCollabManager::GetInstance().HandleGetSinkCollabVersion(info);
+    EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_.size(), static_cast<size_t>(1));
+    EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_["dupToken"], registered);
+    DSchedCollabManager::GetInstance().collabs_.clear();
+    DTEST_LOG << "DSchedCollabManagerTest HandleGetSinkCollabVersion_002 end" << std::endl;
+}
+
+/**
  * @tc.name: SetTimeOut_001
  * @tc.desc: test SetTimeOut func
  * @tc.type: FUNC
