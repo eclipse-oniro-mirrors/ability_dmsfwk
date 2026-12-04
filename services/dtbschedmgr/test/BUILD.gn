@@ -803,6 +803,7 @@ ohos_unittest("dmscontinuerecommendmgrtest") {
   cflags = [ "-Dprivate=public" ]
   sources = [
     "unittest/mission/notification/dms_continue_recommend_manager_test.cpp",
+    "unittest/mission/notification/dms_continue_recommend_info_test.cpp",
     "unittest/mock/bundle_manager_internal_mock.cpp",
     "unittest/mock/dms_continue_condition_manager_mock.cpp",
     "unittest/mock/dtbschedmgr_device_info_storage_mock.cpp",
@@ -852,6 +853,7 @@ ohos_unittest("dmscontinuemgrtest") {
   cflags = [ "-Dprivate=public" ]
   sources = [
     "unittest/mission/notification/dms_continue_send_manager_test.cpp",
+    "unittest/mission/notification/dms_continue_send_strategy_test.cpp",
     "unittest/mock/bundle_manager_internal_mock.cpp",
     "unittest/mock/dms_continue_condition_manager_mock.cpp",
     "unittest/mock/dsched_sync_e2e_mock.cpp",
@@ -895,6 +897,7 @@ ohos_unittest("dmsmissionmanagertest") {
   cflags = [ "-Dprivate=public" ]
   sources = [
     "unittest/mission/distributed_data_storage_test.cpp",
+    "unittest/mission/extension/mission_changed_notify_test.cpp",
     "unittest/mission/dms_mission_manager_test.cpp",
     "unittest/mission/mock_image_packer.cpp",
     "unittest/mock_distributed_sched.cpp",
@@ -1094,6 +1097,7 @@ ohos_unittest("dmsbasetest") {
   cflags = [ "-Dprivate=public" ]
   sources = [
     "unittest/collaborate/dsched_collaborate_callback_mgr_test.cpp",
+    "unittest/util/distributed_sched_memory_utils_test.cpp",
     "unittest/deviceManager/dms_device_info_test.cpp",
     "unittest/dfx/distributed_radar_test.cpp",
     "unittest/dfx/distributed_sched_dumper_test.cpp",
@@ -1260,6 +1264,7 @@ ohos_unittest("dmscollabstatetest") {
   sources = [
     "${dms_path}/services/dtbschedmgr/src/collab/state/dsched_collab_state_machine.cpp",
     "unittest/collab/state/dsched_collab_state_machine_test.cpp",
+    "unittest/collab/state/dsched_collab_all_state_test.cpp",
   ]
   sources += dtbschedmgr_sources
 
@@ -1434,7 +1439,10 @@ ohos_unittest("dschedcontinuetest") {
 ohos_unittest("dschedcontinuestatetest") {
   module_out_path = module_output_path
   cflags = [ "-Dprivate=public" ]
-  sources = [ "unittest/continue/dsched_continue_state_test.cpp" ]
+  sources = [
+    "unittest/continue/dsched_continue_state_test.cpp",
+    "unittest/continue/dsched_continue_all_state_test.cpp",
+  ]
   sources += dtbschedmgr_sources
   configs = [
     ":test_config",
