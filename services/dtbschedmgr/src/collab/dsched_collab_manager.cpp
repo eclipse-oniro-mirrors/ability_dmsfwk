@@ -262,16 +262,39 @@ void DSchedCollabManager::HandleGetSinkCollabVersion(const DSchedCollabInfo &inf
 {
     HILOGI("called");
     const std::string collabToken = info.collabToken_;
-    auto newCollab = std::make_shared<DSchedCollab>(collabToken, info);
-    newCollab->Init();
-    newCollab->UpdateState(SOURCE_GET_PEER_VERSION_STATE);
     {
+        // Capacity and duplicate collabToken are both checked BEFORE make_shared/Init: a
+        // rejected request must not pay for the dedicated event thread spawned by Init (the
+        // limit is reached exactly in flood scenarios, where per-request thread churn
+        // amplifies the load), and tearing the collab down with UnInit() right after Init()
+        // races with the entry of EventRunner::Run() — EventRunner::Stop() called before Run()
+        // has started is a silent no-op, so the join inside UnInit() would never return and
+        // freeze the caller thread. All writers of collabs_ run on the manager event thread,
+        // so rejecting a token that is already registered here keeps the later insert valid.
         std::unique_lock<std::shared_mutex> writeLock(collabMutex_);
         if (collabs_.size() >= MAX_CONCURRENT_COLLABS) {
             HILOGE("collabs_ size %{public}zu exceeds limit %{public}d", collabs_.size(), MAX_CONCURRENT_COLLABS);
             return;
         }
-        collabs_.insert(std::make_pair(collabToken, newCollab));
+        if (collabs_.find(collabToken) != collabs_.end()) {
+            HILOGE("collabToken already registered, collabToken: %{public}s", GetAnonymStr(collabToken).c_str());
+            return;
+        }
+    }
+    auto newCollab = std::make_shared<DSchedCollab>(collabToken, info);
+    newCollab->Init();
+    newCollab->UpdateState(SOURCE_GET_PEER_VERSION_STATE);
+    // Defensive only: with the pre-checks above and every writer of collabs_ serialized on the
+    // manager event thread, this insert cannot fail. If that invariant is ever broken, stop
+    // here — dispatching the handshake task or registering the timeout would let the orphan
+    // consume resources, and a timeout registered under this token would tear down the
+    // existing in-flight collaboration. UnInit() runs OUTSIDE collabMutex_ (already released
+    // by InsertCollab) because it joins the collab event thread and a slow teardown must not
+    // block other collabs_ readers/writers.
+    if (!InsertCollab(collabToken, newCollab)) {
+        HILOGE("insert collab failed, collabToken: %{public}s", GetAnonymStr(collabToken).c_str());
+        newCollab->UnInit();
+        return;
     }
     newCollab->PostSrcGetPeerVersionTask();
     SetTimeOut(collabToken, COLLAB_TIMEOUT);
@@ -288,6 +311,13 @@ void DSchedCollabManager::HandleGetSinkCollabVersion(const DSchedCollabInfo &inf
     WaitAllConnectDecision(sinkDeviceId, newCollab);
 #endif
     HILOGI("end");
+}
+
+bool DSchedCollabManager::InsertCollab(const std::string &collabToken,
+    const std::shared_ptr<DSchedCollab> &newCollab)
+{
+    std::unique_lock<std::shared_mutex> writeLock(collabMutex_);
+    return collabs_.insert(std::make_pair(collabToken, newCollab)).second;
 }
 
 int32_t DSchedCollabManager::CollabMission(DSchedCollabInfo &info)
