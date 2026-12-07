@@ -272,8 +272,8 @@ HWTEST_F(DSchedCollabManagerTest, HandleGetSinkCollabVersion_001, TestSize.Level
 
 /**
  * @tc.name: HandleGetSinkCollabVersion_002
- * @tc.desc: test HandleGetSinkCollabVersion tears down the collab and stops when inserting a
- *           duplicate collabToken fails, leaving the registered instance untouched
+ * @tc.desc: test HandleGetSinkCollabVersion rejects a duplicate collabToken before creating
+ *           the collab, leaving the registered instance untouched
  * @tc.type: FUNC
  */
 HWTEST_F(DSchedCollabManagerTest, HandleGetSinkCollabVersion_002, TestSize.Level3)
@@ -292,6 +292,32 @@ HWTEST_F(DSchedCollabManagerTest, HandleGetSinkCollabVersion_002, TestSize.Level
     EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_["dupToken"], registered);
     DSchedCollabManager::GetInstance().collabs_.clear();
     DTEST_LOG << "DSchedCollabManagerTest HandleGetSinkCollabVersion_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: InsertCollab_001
+ * @tc.desc: test InsertCollab registers a collab on a fresh token and fails on an occupied
+ *           token, which is the rollback condition of HandleGetSinkCollabVersion
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedCollabManagerTest, InsertCollab_001, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedCollabManagerTest InsertCollab_001 begin" << std::endl;
+    DSchedCollabManager::GetInstance().collabs_.clear();
+    DSchedCollabInfo info;
+    info.srcCollabSessionId_ = 1;
+    auto collab = std::make_shared<DSchedCollab>("insertToken", info);
+    // fresh token: insert succeeds and registers the instance
+    EXPECT_TRUE(DSchedCollabManager::GetInstance().InsertCollab("insertToken", collab));
+    EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_.size(), static_cast<size_t>(1));
+    EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_["insertToken"], collab);
+    // occupied token: insert fails, the registered instance stays untouched
+    auto other = std::make_shared<DSchedCollab>("insertToken", info);
+    EXPECT_FALSE(DSchedCollabManager::GetInstance().InsertCollab("insertToken", other));
+    EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_.size(), static_cast<size_t>(1));
+    EXPECT_EQ(DSchedCollabManager::GetInstance().collabs_["insertToken"], collab);
+    DSchedCollabManager::GetInstance().collabs_.clear();
+    DTEST_LOG << "DSchedCollabManagerTest InsertCollab_001 end" << std::endl;
 }
 
 /**

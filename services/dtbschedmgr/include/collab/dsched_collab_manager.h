@@ -76,6 +76,9 @@ public:
 private:
     void StartEvent();
     void HandleGetSinkCollabVersion(const DSchedCollabInfo &info);
+    // Registers newCollab under collabToken. Returns false (map untouched) when the token is
+    // already occupied, which is the rollback condition of HandleGetSinkCollabVersion.
+    bool InsertCollab(const std::string &collabToken, const std::shared_ptr<DSchedCollab> &newCollab);
     void HandleCollabPrepareResult(const DSchedCollabInfo &dSchedCollabInfo, const int32_t &result);
     int32_t HandleCloseSessions(const std::string &bundleName, const int32_t &pid);
     void HandleReleaseAbilityLink(const std::string &bundleName, const int32_t &pid, const std::string &collabToken);
