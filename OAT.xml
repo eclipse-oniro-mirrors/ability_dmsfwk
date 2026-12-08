@@ -56,21 +56,21 @@ Note:If the text contains special characters, please escape them according to th
         <licensefile></licensefile>
         <filefilterlist>
             <filefilter name="defaultPolicyFilter" desc="Filters for compatibility and license header policies">
-                <filteritem type="filepath" name="test/fuzztest/distributedextensionstub_fuzzer/corpus/init"
-                    desc="Raw fuzz test corpus seed data; not source code and cannot contain a license header"/>
-                <filteritem type="filepath" name="test/fuzztest/channelmanager_fuzzer/corpus/init"
-                    desc="Fuzzer corpus seed data; not source code and cannot contain a license header"/>
                 <filteritem type="filepath" name="test/fuzztest/abilityconnectionmanagerstub_fuzzer/corpus/init"
                     desc="Fuzzer corpus seed input; not source code and cannot contain a license header"/>
+                <filteritem type="filepath" name="test/fuzztest/channelmanager_fuzzer/corpus/init"
+                    desc="Fuzzer corpus seed data; not source code and cannot contain a license header"/>
+                <filteritem type="filepath" name="test/fuzztest/distributedextensionstub_fuzzer/corpus/init"
+                    desc="Raw fuzz test corpus seed data; not source code and cannot contain a license header"/>
             </filefilter>
             <filefilter name="copyrightPolicyFilter" desc="copyright文件头校验策略的过滤条件" >
                 <filteritem type="filepath" name="etc/init/distributedsched.cfg" desc="cfg文件为json格式,无法添加版权头"/>
-                <filteritem type="filepath" name="test/fuzztest/distributedextensionstub_fuzzer/corpus/init"
-                    desc="Raw fuzz test corpus seed data; not source code and cannot contain a copyright header"/>
-                <filteritem type="filepath" name="test/fuzztest/channelmanager_fuzzer/corpus/init"
-                    desc="Fuzzer corpus seed data; not source code and cannot contain a copyright header"/>
                 <filteritem type="filepath" name="test/fuzztest/abilityconnectionmanagerstub_fuzzer/corpus/init"
                     desc="Fuzzer corpus seed input; not source code and cannot contain a copyright header"/>
+                <filteritem type="filepath" name="test/fuzztest/channelmanager_fuzzer/corpus/init"
+                    desc="Fuzzer corpus seed data; not source code and cannot contain a copyright header"/>
+                <filteritem type="filepath" name="test/fuzztest/distributedextensionstub_fuzzer/corpus/init"
+                    desc="Raw fuzz test corpus seed data; not source code and cannot contain a copyright header"/>
             </filefilter>
             <filefilter name="binaryFileTypePolicyFilter" desc="binaryFileType校验策略的过滤条件" >
                 <filteritem type="filename" name="*.png" desc="README文件的自研开源图片"/>
