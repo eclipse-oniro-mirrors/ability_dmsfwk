@@ -415,28 +415,28 @@ HWTEST_F(DmsContinueTimeTest, GetStartAbilityTimePair_001, TestSize.Level3)
 }
 
 /**
- * @tc.name: GetAppLaunchTime_002
+ * @tc.name: GetAppLaunchTime_001
  * @tc.desc: test GetAppLaunchTime func when bundleName does not match
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, GetAppLaunchTime_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_001 begin" << std::endl;
+    DmsContinueTime::GetInstance().Init();
+    DmsContinueTime::GetInstance().SetStartAbilityTime(BUNDLE_NAME, 1000);
+    int64_t ret = DmsContinueTime::GetInstance().GetAppLaunchTime("wrongBundleName");
+    EXPECT_EQ(ret, 0);
+    DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetAppLaunchTime_002
+ * @tc.desc: test GetAppLaunchTime func when bundleName matches
  * @tc.type: FUNC
  */
 HWTEST_F(DmsContinueTimeTest, GetAppLaunchTime_002, TestSize.Level3)
 {
     DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_002 begin" << std::endl;
-    DmsContinueTime::GetInstance().Init();
-    DmsContinueTime::GetInstance().SetStartAbilityTime(BUNDLE_NAME, 1000);
-    int64_t ret = DmsContinueTime::GetInstance().GetAppLaunchTime("wrongBundleName");
-    EXPECT_EQ(ret, 0);
-    DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_002 end" << std::endl;
-}
-
-/**
- * @tc.name: GetAppLaunchTime_003
- * @tc.desc: test GetAppLaunchTime func when bundleName matches
- * @tc.type: FUNC
- */
-HWTEST_F(DmsContinueTimeTest, GetAppLaunchTime_003, TestSize.Level3)
-{
-    DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_003 begin" << std::endl;
     DmsContinueTime::GetInstance().Init();
     auto now = std::chrono::system_clock::now();
     auto nowMs = std::chrono::time_point_cast<std::chrono::milliseconds>(now);
@@ -444,7 +444,7 @@ HWTEST_F(DmsContinueTimeTest, GetAppLaunchTime_003, TestSize.Level3)
     DmsContinueTime::GetInstance().SetStartAbilityTime(BUNDLE_NAME, beginTime);
     int64_t ret = DmsContinueTime::GetInstance().GetAppLaunchTime(BUNDLE_NAME);
     EXPECT_GE(ret, 0);
-    DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_003 end" << std::endl;
+    DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_002 end" << std::endl;
 }
 
 /**
@@ -499,6 +499,429 @@ HWTEST_F(DmsContinueTimeTest, GetStartAbilityTime_001, TestSize.Level3)
     ret = DmsContinueTime::GetInstance().GetStartAbilityTime();
     EXPECT_EQ(ret, 1000);
     DTEST_LOG << "DmsContinueTimeTest GetStartAbilityTime_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: Constructor_001
+ * @tc.desc: test DmsDuration constructor with params
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, Constructor_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest Constructor_001 begin" << std::endl;
+    int64_t begin = 1000;
+    int64_t end = 2000;
+    std::string name = "testDuration";
+    DmsDuration duration(begin, end, name);
+    EXPECT_EQ(duration.GetBeginTime(), begin);
+    EXPECT_EQ(duration.GetEndTime(), end);
+    EXPECT_EQ(duration.GetDurationName(), name);
+    DTEST_LOG << "DmsDurationTest Constructor_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetBeginTime_001
+ * @tc.desc: test GetBeginTime default value
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, GetBeginTime_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest GetBeginTime_001 begin" << std::endl;
+    DmsDuration duration;
+    int64_t ret = duration.GetBeginTime();
+    EXPECT_EQ(ret, 0);
+    DTEST_LOG << "DmsDurationTest GetBeginTime_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetEndTime_001
+ * @tc.desc: test GetEndTime default value
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, GetEndTime_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest GetEndTime_001 begin" << std::endl;
+    DmsDuration duration;
+    int64_t ret = duration.GetEndTime();
+    EXPECT_EQ(ret, 0);
+    DTEST_LOG << "DmsDurationTest GetEndTime_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetDurationTime_001
+ * @tc.desc: test GetDurationTime default value
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, GetDurationTime_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest GetDurationTime_001 begin" << std::endl;
+    DmsDuration duration;
+    int64_t ret = duration.GetDurationTime();
+    EXPECT_EQ(ret, 0);
+    DTEST_LOG << "DmsDurationTest GetDurationTime_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetStrTime_001
+ * @tc.desc: test GetStrTime default and after set
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, GetStrTime_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest GetStrTime_001 begin" << std::endl;
+    DmsDuration duration;
+    std::string ret = duration.GetStrTime();
+    EXPECT_EQ(ret, "");
+    duration.SetStrTime("testStr");
+    ret = duration.GetStrTime();
+    EXPECT_EQ(ret, "testStr");
+    DTEST_LOG << "DmsDurationTest GetStrTime_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetDurationName_001
+ * @tc.desc: test GetDurationName default and after set
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, GetDurationName_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest GetDurationName_001 begin" << std::endl;
+    DmsDuration duration;
+    std::string ret = duration.GetDurationName();
+    EXPECT_EQ(ret, "");
+    duration.SetDurationName("testName");
+    ret = duration.GetDurationName();
+    EXPECT_EQ(ret, "testName");
+    DTEST_LOG << "DmsDurationTest GetDurationName_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetBeginTime_002
+ * @tc.desc: test SetBeginTime with zero value
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, SetBeginTime_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest SetBeginTime_002 begin" << std::endl;
+    dmsDuration.SetBeginTime(0);
+    int64_t ret = dmsDuration.GetBeginTime();
+    EXPECT_EQ(ret, 0);
+    DTEST_LOG << "DmsDurationTest SetBeginTime_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetEndTime_002
+ * @tc.desc: test SetEndTime with zero value
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, SetEndTime_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest SetEndTime_002 begin" << std::endl;
+    dmsDuration.SetEndTime(0);
+    int64_t ret = dmsDuration.GetEndTime();
+    EXPECT_EQ(ret, 0);
+    DTEST_LOG << "DmsDurationTest SetEndTime_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetDurationTime_002
+ * @tc.desc: test SetDurationTime with large value
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, SetDurationTime_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest SetDurationTime_002 begin" << std::endl;
+    int64_t largeValue = 999999999;
+    dmsDuration.SetDurationTime(largeValue);
+    int64_t ret = dmsDuration.GetDurationTime();
+    EXPECT_EQ(ret, largeValue);
+    DTEST_LOG << "DmsDurationTest SetDurationTime_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetStrTime_002
+ * @tc.desc: test SetStrTime with empty string
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, SetStrTime_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest SetStrTime_002 begin" << std::endl;
+    dmsDuration.SetStrTime("");
+    std::string ret = dmsDuration.GetStrTime();
+    EXPECT_EQ(ret, "");
+    DTEST_LOG << "DmsDurationTest SetStrTime_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetDurationName_002
+ * @tc.desc: test SetDurationName with empty string
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsDurationTest, SetDurationName_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsDurationTest SetDurationName_002 begin" << std::endl;
+    dmsDuration.SetDurationName("");
+    std::string ret = dmsDuration.GetDurationName();
+    EXPECT_EQ(ret, "");
+    DTEST_LOG << "DmsDurationTest SetDurationName_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetPull_001
+ * @tc.desc: test GetPull after SetPull
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, GetPull_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest GetPull_001 begin" << std::endl;
+    DmsContinueTime::GetInstance().SetPull(true);
+    bool ret = DmsContinueTime::GetInstance().GetPull();
+    EXPECT_EQ(ret, true);
+    DmsContinueTime::GetInstance().SetPull(false);
+    ret = DmsContinueTime::GetInstance().GetPull();
+    EXPECT_EQ(ret, false);
+    DTEST_LOG << "DmsContinueTimeTest GetPull_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetDstInfo_001
+ * @tc.desc: test GetDstInfo after Init
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, GetDstInfo_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest GetDstInfo_001 begin" << std::endl;
+    DmsContinueTime::GetInstance().SetDstBundleName(BUNDLE_NAME);
+    DmsContinueTime::GetInstance().SetDstAbilityName(ABILITY_NAME);
+    DmsDumperInfo info = DmsContinueTime::GetInstance().GetDstInfo();
+    EXPECT_EQ(info.bundleName, BUNDLE_NAME);
+    EXPECT_EQ(info.abilityName, ABILITY_NAME);
+    DTEST_LOG << "DmsContinueTimeTest GetDstInfo_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetDurationBegin_002
+ * @tc.desc: test SetDurationBegin with out of bounds index
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, SetDurationBegin_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest SetDurationBegin_002 begin" << std::endl;
+    DmsContinueTime::GetInstance().Init();
+    DmsContinueTime::GetInstance().SetDurationBegin(100, GetTickCount());
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetTotalTime(), 0);
+    DTEST_LOG << "DmsContinueTimeTest SetDurationBegin_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetDurationEnd_002
+ * @tc.desc: test SetDurationEnd with out of bounds index
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, SetDurationEnd_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest SetDurationEnd_002 begin" << std::endl;
+    DmsContinueTime::GetInstance().Init();
+    DmsContinueTime::GetInstance().SetDurationEnd(100, GetTickCount());
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetTotalTime(), 0);
+    DTEST_LOG << "DmsContinueTimeTest SetDurationEnd_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetDurationStrTime_002
+ * @tc.desc: test SetDurationStrTime with out of bounds index
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, SetDurationStrTime_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest SetDurationStrTime_002 begin" << std::endl;
+    DmsContinueTime::GetInstance().Init();
+    DmsContinueTime::GetInstance().SetDurationStrTime(100, "test");
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetTotalTime(), 0);
+    DTEST_LOG << "DmsContinueTimeTest SetDurationStrTime_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetSaveDataDurationEnd_002
+ * @tc.desc: test SetSaveDataDurationEnd func
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, SetSaveDataDurationEnd_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest SetSaveDataDurationEnd_002 begin" << std::endl;
+    int64_t time = GetTickCount();
+    DmsContinueTime::GetInstance().SetSaveDataDurationEnd(time);
+    DmsDuration ret = DmsContinueTime::GetInstance().GetSaveDataDuration();
+    EXPECT_EQ(ret.GetEndTime(), time);
+    DTEST_LOG << "DmsContinueTimeTest SetSaveDataDurationEnd_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetSaveDataDuration_001
+ * @tc.desc: test GetSaveDataDuration after set begin and end
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, GetSaveDataDuration_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest GetSaveDataDuration_001 begin" << std::endl;
+    int64_t begin = 1000;
+    int64_t end = 2000;
+    DmsContinueTime::GetInstance().SetSaveDataDurationBegin(begin);
+    DmsContinueTime::GetInstance().SetSaveDataDurationEnd(end);
+    DmsDuration ret = DmsContinueTime::GetInstance().GetSaveDataDuration();
+    EXPECT_EQ(ret.GetBeginTime(), begin);
+    EXPECT_EQ(ret.GetEndTime(), end);
+    DTEST_LOG << "DmsContinueTimeTest GetSaveDataDuration_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetAppLaunchTime_003
+ * @tc.desc: test GetAppLaunchTime with mismatched bundleName
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, GetAppLaunchTime_003, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_003 begin" << std::endl;
+    DmsContinueTime::GetInstance().SetStartAbilityTime(BUNDLE_NAME, GetTickCount());
+    int64_t ret = DmsContinueTime::GetInstance().GetAppLaunchTime("wrongBundle");
+    EXPECT_EQ(ret, 0);
+    DTEST_LOG << "DmsContinueTimeTest GetAppLaunchTime_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetTotalTime_001
+ * @tc.desc: test GetTotalTime after Init
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, GetTotalTime_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest GetTotalTime_001 begin" << std::endl;
+    int64_t ret = DmsContinueTime::GetInstance().GetTotalTime();
+    EXPECT_EQ(ret, 0);
+    DTEST_LOG << "DmsContinueTimeTest GetTotalTime_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetTotalTime_002
+ * @tc.desc: test GetTotalTime with set durations
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, GetTotalTime_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest GetTotalTime_002 begin" << std::endl;
+    int64_t begin = 1000;
+    int64_t end = 2000;
+    DmsContinueTime::GetInstance().SetDurationBegin(DMSDURATION_TOTALTIME, begin);
+    DmsContinueTime::GetInstance().SetDurationEnd(DMSDURATION_TOTALTIME, end);
+    int64_t ret = DmsContinueTime::GetInstance().GetTotalTime();
+    EXPECT_EQ(ret, end - begin);
+    DTEST_LOG << "DmsContinueTimeTest GetTotalTime_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: WriteDurationInfo_002
+ * @tc.desc: test WriteDurationInfo with set values
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, WriteDurationInfo_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest WriteDurationInfo_002 begin" << std::endl;
+    DmsDuration duration(1000, 2000, "testDuration");
+    std::string ret = DmsContinueTime::GetInstance().WriteDurationInfo(duration);
+    EXPECT_NE(ret, "");
+    DTEST_LOG << "DmsContinueTimeTest WriteDurationInfo_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ReadDurationInfo_002
+ * @tc.desc: test ReadDurationInfo with null input
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, ReadDurationInfo_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest ReadDurationInfo_002 begin" << std::endl;
+    DmsContinueTime::GetInstance().Init();
+    DmsContinueTime::GetInstance().SetSaveDataDurationBegin(1000);
+    DmsContinueTime::GetInstance().SetSaveDataDurationEnd(2000);
+    DmsContinueTime::GetInstance().ReadDurationInfo(nullptr);
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetSaveDataDuration().GetBeginTime(), 1000);
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetSaveDataDuration().GetEndTime(), 2000);
+    DTEST_LOG << "DmsContinueTimeTest ReadDurationInfo_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ReadDurationInfo_003
+ * @tc.desc: test ReadDurationInfo with invalid JSON
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, ReadDurationInfo_003, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest ReadDurationInfo_003 begin" << std::endl;
+    DmsContinueTime::GetInstance().Init();
+    DmsContinueTime::GetInstance().SetSaveDataDurationBegin(1000);
+    DmsContinueTime::GetInstance().SetSaveDataDurationEnd(2000);
+    DmsContinueTime::GetInstance().ReadDurationInfo("invalid json");
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetSaveDataDuration().GetBeginTime(), 1000);
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetSaveDataDuration().GetEndTime(), 2000);
+    DTEST_LOG << "DmsContinueTimeTest ReadDurationInfo_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: WriteDstInfo_002
+ * @tc.desc: test WriteDstInfo with set values
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, WriteDstInfo_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest WriteDstInfo_002 begin" << std::endl;
+    std::string ret = DmsContinueTime::GetInstance().WriteDstInfo(BUNDLE_NAME, ABILITY_NAME);
+    EXPECT_NE(ret, "");
+    DTEST_LOG << "DmsContinueTimeTest WriteDstInfo_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ReadDstInfo_002
+ * @tc.desc: test ReadDstInfo with null input
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, ReadDstInfo_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest ReadDstInfo_002 begin" << std::endl;
+    DmsContinueTime::GetInstance().Init();
+    DmsContinueTime::GetInstance().ReadDstInfo(nullptr);
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetDstInfo().bundleName, "");
+    DTEST_LOG << "DmsContinueTimeTest ReadDstInfo_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ReadDstInfo_003
+ * @tc.desc: test ReadDstInfo with invalid JSON
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, ReadDstInfo_003, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest ReadDstInfo_003 begin" << std::endl;
+    DmsContinueTime::GetInstance().Init();
+    DmsContinueTime::GetInstance().ReadDstInfo("invalid json");
+    EXPECT_EQ(DmsContinueTime::GetInstance().GetDstInfo().bundleName, "");
+    DTEST_LOG << "DmsContinueTimeTest ReadDstInfo_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: ShowInfo_002
+ * @tc.desc: test ShowInfo after AppendInfo
+ * @tc.type: FUNC
+ */
+HWTEST_F(DmsContinueTimeTest, ShowInfo_002, TestSize.Level3)
+{
+    DTEST_LOG << "DmsContinueTimeTest ShowInfo_002 begin" << std::endl;
+    DmsContinueTime::GetInstance().SetPull(true);
+    DmsContinueTime::GetInstance().SetSrcBundleName(BUNDLE_NAME);
+    DmsContinueTime::GetInstance().AppendInfo();
+    std::string result;
+    DmsContinueTime::GetInstance().ShowInfo(result);
+    EXPECT_NE(result, "");
+    DTEST_LOG << "DmsContinueTimeTest ShowInfo_002 end" << std::endl;
 }
 }
 }

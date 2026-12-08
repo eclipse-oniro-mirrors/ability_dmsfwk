@@ -1943,5 +1943,360 @@ HWTEST_F(DSchedContinuationTest, ProxyCallStartShareFormFromRemote002, TestSize.
     DTEST_LOG << "DistributedSchedServiceTest ProxyCallStartShareFormFromRemote002 end" << std::endl;
 }
 #endif
+
+/**
+ * @tc.name: GenerateSessionId_002
+ * @tc.desc: test GenerateSessionId uniqueness
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, GenerateSessionId_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest GenerateSessionId_002 start" << std::endl;
+    int32_t sessionId1 = dschedContinuation_->GenerateSessionId();
+    int32_t sessionId2 = dschedContinuation_->GenerateSessionId();
+    EXPECT_NE(sessionId1, sessionId2);
+    DTEST_LOG << "DSchedContinuationTest GenerateSessionId_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: GenerateSessionId_003
+ * @tc.desc: test GenerateSessionId after Init
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, GenerateSessionId_003, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest GenerateSessionId_003 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    int32_t sessionId = dschedContinuation_->GenerateSessionId();
+    EXPECT_GT(sessionId, 0);
+    DTEST_LOG << "DSchedContinuationTest GenerateSessionId_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: IsInContinuationProgress_001
+ * @tc.desc: test IsInContinuationProgress with invalid mission
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, IsInContinuationProgress_001, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest IsInContinuationProgress_001 start" << std::endl;
+    bool ret = dschedContinuation_->IsInContinuationProgress(MOCK_TASK_ID);
+    EXPECT_EQ(ret, false);
+    DTEST_LOG << "DSchedContinuationTest IsInContinuationProgress_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: IsInContinuationProgress_002
+ * @tc.desc: test IsInContinuationProgress after push ability token
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, IsInContinuationProgress_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest IsInContinuationProgress_002 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    int32_t sessionId = dschedContinuation_->GenerateSessionId();
+    dschedContinuation_->PushCallback(sessionId, GetDSchedService(), LOCAL_DEVICE_ID, false);
+    bool ret = dschedContinuation_->IsInContinuationProgress(sessionId);
+    EXPECT_EQ(ret, true);
+    DTEST_LOG << "DSchedContinuationTest IsInContinuationProgress_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetTargetDevice_002
+ * @tc.desc: test GetTargetDevice without push
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, GetTargetDevice_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest GetTargetDevice_002 start" << std::endl;
+    std::string ret = dschedContinuation_->GetTargetDevice(MOCK_TASK_ID);
+    EXPECT_EQ(ret, "");
+    DTEST_LOG << "DSchedContinuationTest GetTargetDevice_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetTargetDevice_003
+ * @tc.desc: test GetTargetDevice after push callback with device
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, GetTargetDevice_003, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest GetTargetDevice_003 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    int32_t sessionId = dschedContinuation_->GenerateSessionId();
+    dschedContinuation_->PushAbilityToken(sessionId, GetDSchedService());
+    dschedContinuation_->PushCallback(sessionId, GetDSchedService(), LOCAL_DEVICE_ID, false);
+    std::string ret = dschedContinuation_->GetTargetDevice(sessionId);
+    EXPECT_EQ(ret, LOCAL_DEVICE_ID);
+    DTEST_LOG << "DSchedContinuationTest GetTargetDevice_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: IsCleanMission_002
+ * @tc.desc: test IsCleanMission with invalid mission
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, IsCleanMission_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest IsCleanMission_002 start" << std::endl;
+    bool ret = dschedContinuation_->IsCleanMission(MOCK_TASK_ID);
+    EXPECT_EQ(ret, true);
+    DTEST_LOG << "DSchedContinuationTest IsCleanMission_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetCleanMissionFlag_001
+ * @tc.desc: test SetCleanMissionFlag set true
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, SetCleanMissionFlag_001, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest SetCleanMissionFlag_001 start" << std::endl;
+    dschedContinuation_->SetCleanMissionFlag(MOCK_TASK_ID, true);
+    bool ret = dschedContinuation_->IsCleanMission(MOCK_TASK_ID);
+    EXPECT_EQ(ret, true);
+    DTEST_LOG << "DSchedContinuationTest SetCleanMissionFlag_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: SetCleanMissionFlag_002
+ * @tc.desc: test SetCleanMissionFlag set false
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, SetCleanMissionFlag_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest SetCleanMissionFlag_002 start" << std::endl;
+    dschedContinuation_->SetCleanMissionFlag(MOCK_TASK_ID, false);
+    bool ret = dschedContinuation_->IsCleanMission(MOCK_TASK_ID);
+    EXPECT_EQ(ret, false);
+    DTEST_LOG << "DSchedContinuationTest SetCleanMissionFlag_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: PushCallback_006
+ * @tc.desc: test PushCallback single arg overload
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, PushCallback_006, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest PushCallback_006 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    bool ret = dschedContinuation_->PushCallback(GetDSchedService());
+    EXPECT_EQ(ret, true);
+    DTEST_LOG << "DSchedContinuationTest PushCallback_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: PushCallback_007
+ * @tc.desc: test PushCallback with isFreeInstall true
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, PushCallback_007, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest PushCallback_007 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    int32_t sessionId = dschedContinuation_->GenerateSessionId();
+    dschedContinuation_->PushAbilityToken(sessionId, GetDSchedService());
+    bool ret = dschedContinuation_->PushCallback(sessionId, GetDSchedService(), LOCAL_DEVICE_ID, true);
+    EXPECT_EQ(ret, true);
+    DTEST_LOG << "DSchedContinuationTest PushCallback_007 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetCallback_001
+ * @tc.desc: test GetCallback on fresh instance
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, GetCallback_001, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest GetCallback_001 start" << std::endl;
+    auto ret = dschedContinuation_->GetCallback();
+    EXPECT_EQ(ret.size(), static_cast<size_t>(0));
+    DTEST_LOG << "DSchedContinuationTest GetCallback_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetCallback_002
+ * @tc.desc: test GetCallback after push
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, GetCallback_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest GetCallback_002 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    dschedContinuation_->PushCallback(GetDSchedService());
+    auto ret = dschedContinuation_->GetCallback();
+    EXPECT_GT(ret.size(), static_cast<size_t>(0));
+    DTEST_LOG << "DSchedContinuationTest GetCallback_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: CleanupCallback_002
+ * @tc.desc: test CleanupCallback with null
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, CleanupCallback_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest CleanupCallback_002 start" << std::endl;
+    bool ret = dschedContinuation_->CleanupCallback(nullptr);
+    EXPECT_EQ(ret, false);
+    DTEST_LOG << "DSchedContinuationTest CleanupCallback_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: PopCallback_005
+ * @tc.desc: test PopCallback with invalid mission
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, PopCallback_005, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest PopCallback_005 start" << std::endl;
+    auto ret = dschedContinuation_->PopCallback(MOCK_TASK_ID);
+    EXPECT_EQ(ret, nullptr);
+    DTEST_LOG << "DSchedContinuationTest PopCallback_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: PopAbilityToken_005
+ * @tc.desc: test PopAbilityToken with invalid session
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, PopAbilityToken_005, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest PopAbilityToken_005 start" << std::endl;
+    auto ret = dschedContinuation_->PopAbilityToken(MOCK_SESSION_ID);
+    EXPECT_EQ(ret, nullptr);
+    DTEST_LOG << "DSchedContinuationTest PopAbilityToken_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyMissionCenterResult_003
+ * @tc.desc: test NotifyMissionCenterResult with different params
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, NotifyMissionCenterResult_003, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest NotifyMissionCenterResult_003 start" << std::endl;
+    int32_t ret = dschedContinuation_->NotifyMissionCenterResult(MOCK_TASK_ID, REQUEST_CODE_ERR);
+    EXPECT_NE(ret, ERR_OK);
+    DTEST_LOG << "DSchedContinuationTest NotifyMissionCenterResult_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyDSchedEventResult_002
+ * @tc.desc: test NotifyDSchedEventResult with different result
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, NotifyDSchedEventResult_002, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest NotifyDSchedEventResult_002 start" << std::endl;
+    int32_t ret = dschedContinuation_->NotifyDSchedEventResult(REQUEST_CODE_ERR);
+    EXPECT_NE(ret, ERR_OK);
+    DTEST_LOG << "DSchedContinuationTest NotifyDSchedEventResult_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: IsFreeInstall_004
+ * @tc.desc: test IsFreeInstall with invalid mission
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, IsFreeInstall_004, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest IsFreeInstall_004 start" << std::endl;
+    bool ret = dschedContinuation_->IsFreeInstall(MOCK_TASK_ID);
+    EXPECT_EQ(ret, false);
+    DTEST_LOG << "DSchedContinuationTest IsFreeInstall_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: IsFreeInstall_005
+ * @tc.desc: test IsFreeInstall after push with isFreeInstall
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, IsFreeInstall_005, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest IsFreeInstall_005 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    int32_t sessionId = dschedContinuation_->GenerateSessionId();
+    dschedContinuation_->PushAbilityToken(sessionId, GetDSchedService());
+    dschedContinuation_->PushCallback(sessionId, GetDSchedService(), LOCAL_DEVICE_ID, true);
+    bool ret = dschedContinuation_->IsFreeInstall(sessionId);
+    EXPECT_EQ(ret, true);
+    DTEST_LOG << "DSchedContinuationTest IsFreeInstall_005 end" << std::endl;
+}
+
+/**
+ * @tc.name: PushAbilityToken_006
+ * @tc.desc: test PushAbilityToken with null token after Init
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, PushAbilityToken_006, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest PushAbilityToken_006 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    int32_t sessionId = dschedContinuation_->GenerateSessionId();
+    bool ret = dschedContinuation_->PushAbilityToken(sessionId, nullptr);
+    EXPECT_EQ(ret, false);
+    DTEST_LOG << "DSchedContinuationTest PushAbilityToken_006 end" << std::endl;
+}
+
+/**
+ * @tc.name: PushAbilityToken_007
+ * @tc.desc: test PushAbilityToken with valid session after Init
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, PushAbilityToken_007, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest PushAbilityToken_007 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    int32_t sessionId = dschedContinuation_->GenerateSessionId();
+    bool ret = dschedContinuation_->PushAbilityToken(sessionId, GetDSchedService());
+    EXPECT_EQ(ret, true);
+    DTEST_LOG << "DSchedContinuationTest PushAbilityToken_007 end" << std::endl;
+}
+
+/**
+ * @tc.name: Init_001
+ * @tc.desc: test Init with lambda callback
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, Init_001, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest Init_001 start" << std::endl;
+    dschedContinuation_->Init([](int32_t missionId) {});
+    int32_t sessionId = dschedContinuation_->GenerateSessionId();
+    EXPECT_GT(sessionId, 0);
+    DTEST_LOG << "DSchedContinuationTest Init_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: ContinueInfo_001
+ * @tc.desc: test ContinueInfo member access
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, ContinueInfo_001, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest ContinueInfo_001 start" << std::endl;
+    dschedContinuation_->continueInfo_.srcNetworkId_ = LOCAL_DEVICE_ID;
+    dschedContinuation_->continueInfo_.dstNetworkId_ = "remoteDeviceId";
+    EXPECT_EQ(dschedContinuation_->continueInfo_.srcNetworkId_, LOCAL_DEVICE_ID);
+    EXPECT_EQ(dschedContinuation_->continueInfo_.dstNetworkId_, "remoteDeviceId");
+    DTEST_LOG << "DSchedContinuationTest ContinueInfo_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: EventNotify_001
+ * @tc.desc: test EventNotify member access
+ * @tc.type: FUNC
+ */
+HWTEST_F(DSchedContinuationTest, EventNotify_001, TestSize.Level3)
+{
+    DTEST_LOG << "DSchedContinuationTest EventNotify_001 start" << std::endl;
+    dschedContinuation_->continueEvent_.eventResult_ = 0;
+    dschedContinuation_->continueEvent_.srcBundleName_ = "com.test.bundle";
+    EXPECT_EQ(dschedContinuation_->continueEvent_.eventResult_, 0);
+    EXPECT_EQ(dschedContinuation_->continueEvent_.srcBundleName_, "com.test.bundle");
+    DTEST_LOG << "DSchedContinuationTest EventNotify_001 end" << std::endl;
+}
 } // DistributedSchedule
 } // namespace OHOS
