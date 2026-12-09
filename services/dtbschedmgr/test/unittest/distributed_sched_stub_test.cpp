@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#include "mock/accesstoken_kit_mock.h"
 #include "mock/mock_ipc_skeleton.h"
 #define private public
 #include "bundle/bundle_manager_internal.h"
@@ -57,11 +58,18 @@ void DistributedSchedStubTest::SetUpTestCase()
 {
     DTEST_LOG << "DistributedSchedStubTest::SetUpTestCase" << std::endl;
     IPCSkeleton::SetCallingUid(FOUNDATION_UID);
+    tokenMock_ = std::make_shared<AccesstokenMock>();
+    AccesstokenMock::accesstokenMock_ = tokenMock_;
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, _))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_GRANTED));
+    ON_CALL(*tokenMock_, AllocLocalTokenID(_, _)).WillByDefault(Return(static_cast<uint64_t>(1)));
 }
 
 void DistributedSchedStubTest::TearDownTestCase()
 {
     DTEST_LOG << "DistributedSchedStubTest::TearDownTestCase" << std::endl;
+    AccesstokenMock::accesstokenMock_ = nullptr;
+    tokenMock_ = nullptr;
 }
 
 void DistributedSchedStubTest::TearDown()
@@ -2316,6 +2324,120 @@ HWTEST_F(DistributedSchedStubTest, CollabMissionInner_001, TestSize.Level1)
     result = DistributedSchedService::GetInstance().CollabMissionInner(data, reply);
     EXPECT_EQ(result, ERR_NULL_OBJECT);
     DTEST_LOG << "DistributedSchedStubTest CollabMissionInner_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: CheckCollabCallerPermission_001
+ * @tc.desc: check CheckCollabCallerPermission without any collab permission
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedStubTest, CheckCollabCallerPermission_001, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedStubTest CheckCollabCallerPermission_001 begin" << std::endl;
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, _))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_DENIED));
+    EXPECT_FALSE(DistributedSchedService::GetInstance().CheckCollabCallerPermission());
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, _))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_GRANTED));
+    DTEST_LOG << "DistributedSchedStubTest CheckCollabCallerPermission_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: CheckCollabCallerPermission_002
+ * @tc.desc: check CheckCollabCallerPermission with all required permissions granted
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedStubTest, CheckCollabCallerPermission_002, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedStubTest CheckCollabCallerPermission_002 begin" << std::endl;
+    EXPECT_TRUE(DistributedSchedService::GetInstance().CheckCollabCallerPermission());
+    DTEST_LOG << "DistributedSchedStubTest CheckCollabCallerPermission_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: CheckCollabCallerPermission_003
+ * @tc.desc: check CheckCollabCallerPermission when part of required permissions denied
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedStubTest, CheckCollabCallerPermission_003, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedStubTest CheckCollabCallerPermission_003 begin" << std::endl;
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, _))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_GRANTED));
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, StrEq("ohos.permission.DISTRIBUTED_DATASYNC")))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_DENIED));
+    EXPECT_FALSE(DistributedSchedService::GetInstance().CheckCollabCallerPermission());
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, StrEq("ohos.permission.DISTRIBUTED_DATASYNC")))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_GRANTED));
+    DTEST_LOG << "DistributedSchedStubTest CheckCollabCallerPermission_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: CollabMissionInner_Permission_001
+ * @tc.desc: check CollabMissionInner rejected without collab permissions
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedStubTest, CollabMissionInner_Permission_001, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedStubTest CollabMissionInner_Permission_001 begin" << std::endl;
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, _))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_DENIED));
+    MessageParcel data;
+    MessageParcel reply;
+    int32_t result = DistributedSchedService::GetInstance().CollabMissionInner(data, reply);
+    EXPECT_EQ(result, DMS_PERMISSION_DENIED);
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, _))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_GRANTED));
+    DTEST_LOG << "DistributedSchedStubTest CollabMissionInner_Permission_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: CollabMissionInner_Permission_002
+ * @tc.desc: check CollabMissionInner passes permission gate with all permissions granted
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedStubTest, CollabMissionInner_Permission_002, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedStubTest CollabMissionInner_Permission_002 begin" << std::endl;
+    MessageParcel data;
+    MessageParcel reply;
+    int32_t result = DistributedSchedService::GetInstance().CollabMissionInner(data, reply);
+    EXPECT_EQ(result, ERR_FLATTEN_OBJECT);
+    DTEST_LOG << "DistributedSchedStubTest CollabMissionInner_Permission_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetSinkCollabVersionInner_Permission_001
+ * @tc.desc: check GetSinkCollabVersionInner rejected without collab permissions
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedStubTest, GetSinkCollabVersionInner_Permission_001, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedStubTest GetSinkCollabVersionInner_Permission_001 begin" << std::endl;
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, _))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_DENIED));
+    MessageParcel data;
+    MessageParcel reply;
+    int32_t result = DistributedSchedService::GetInstance().GetSinkCollabVersionInner(data, reply);
+    EXPECT_EQ(result, DMS_PERMISSION_DENIED);
+    ON_CALL(*tokenMock_, VerifyAccessToken(_, _))
+        .WillByDefault(Return(Security::AccessToken::PermissionState::PERMISSION_GRANTED));
+    DTEST_LOG << "DistributedSchedStubTest GetSinkCollabVersionInner_Permission_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetSinkCollabVersionInner_Permission_002
+ * @tc.desc: check GetSinkCollabVersionInner passes permission gate with all permissions granted
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedStubTest, GetSinkCollabVersionInner_Permission_002, TestSize.Level1)
+{
+    DTEST_LOG << "DistributedSchedStubTest GetSinkCollabVersionInner_Permission_002 begin" << std::endl;
+    MessageParcel data;
+    MessageParcel reply;
+    int32_t result = DistributedSchedService::GetInstance().GetSinkCollabVersionInner(data, reply);
+    EXPECT_EQ(result, ERR_FLATTEN_OBJECT);
+    DTEST_LOG << "DistributedSchedStubTest GetSinkCollabVersionInner_Permission_002 end" << std::endl;
 }
 
 /**

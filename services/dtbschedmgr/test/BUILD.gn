@@ -323,6 +323,7 @@ ohos_unittest("distributedschedstubtest") {
 
   sources = [
     "unittest/distributed_sched_stub_test.cpp",
+    "unittest/mock/accesstoken_kit_mock.cpp",
     "unittest/mock/mock_ipc_skeleton.cpp",
   ]
   sources += dtbschedmgr_sources
@@ -337,6 +338,9 @@ ohos_unittest("distributedschedstubtest") {
     external_deps = dsched_external_deps
     deps += dsched_public_deps
   }
+  external_deps += [
+    "googletest:gmock",
+  ]
 
   defines = []
   if (dmsfwk_report_memmgr || dmsfwk_report_memmgr_plugins) {
