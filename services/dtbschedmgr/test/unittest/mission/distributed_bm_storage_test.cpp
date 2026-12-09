@@ -1122,7 +1122,7 @@ AppExecFwk::AbilityInfo CreateAbilityInfo(int32_t continueTypeCount)
     for (int32_t index = 0; index < continueTypeCount; ++index) {
         abilityInfo.continueType.emplace_back(TEST_CONTINUE_TYPE + std::to_string(index));
     }
-    abilityInfo.continueBundleNames.emplace_back(TEST_BUNDLE_NAME);
+    abilityInfo.continueBundleNames.insert(TEST_BUNDLE_NAME);
     return abilityInfo;
 }
 
