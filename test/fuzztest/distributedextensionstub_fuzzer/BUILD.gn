@@ -1,0 +1,69 @@
+# Copyright (c) 2024 Huawei Device Co., Ltd.
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+#####################hydra-fuzz###################
+import("//build/config/features.gni")
+import("//build/ohos.gni")
+import("//build/test.gni")
+import("//foundation/ability/dmsfwk/dmsfwk.gni")
+
+ohos_fuzztest("DistributedExtensionStubFuzzTest") {
+  module_out_path = module_output_path
+
+  visibility = [ ":*" ]
+  include_dirs = [
+    "${dms_path}/test/fuzztest/distributedextensionstub_fuzzer",
+    "${dms_path}/frameworks/native/distributed_extension/include/",
+    "${dms_path}/frameworks/native/distributed_extension/include/ipc/",
+    "${dms_path}/interfaces/innerkits/common/include/",
+    "${dms_path}/common/include/",
+  ]
+
+  fuzz_config_file = "${dms_path}/test/fuzztest/distributedextensionstub_fuzzer"
+
+  configs = [ "${dms_path}/services/dtbschedmgr/test/resource:coverage_flags" ]
+
+  cflags = [
+    "-g",
+    "-O0",
+    "-Wno-unused-variable",
+    "-fno-omit-frame-pointer",
+    "-Dprivate=public",
+  ]
+
+  sources = [ "distributedextensionstub_fuzzer.cpp" ]
+
+  deps = [
+    "${dms_path}/frameworks/native/distributed_extension:distributed_extension_ability_native",
+  ]
+
+  defines = []
+  if (dmsfwk_mission_manager) {
+    defines += [ "SUPPORT_DISTRIBUTED_MISSION_MANAGER" ]
+  }
+
+  external_deps = [
+    "ability_base:base",
+    "ability_base:want",
+    "ability_runtime:ability_context_native",
+    "c_utils:utils",
+    "hilog:libhilog",
+    "ipc:ipc_core",
+    "samgr:samgr_proxy",
+  ]
+}
+
+group("fuzztest") {
+  testonly = true
+  deps = [ ":DistributedExtensionStubFuzzTest" ]
+}

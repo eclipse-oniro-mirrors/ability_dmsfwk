@@ -206,7 +206,10 @@
           "//foundation/ability/dmsfwk/services/dtbcollabmgr/src/av_trans_stream_provider:unittest",
           "//foundation/ability/dmsfwk/services/dtbschedmgr/test/dExtensionDemo:dExtensionDemo",
           "//foundation/ability/dmsfwk/test:fuzztest",
-          "//foundation/ability/dmsfwk/frameworks:target_distributed_tests"
+          "//foundation/ability/dmsfwk/frameworks:target_distributed_tests",
+          "//foundation/ability/dmsfwk/test/fuzztest/abilityconnectionmanagerstub_fuzzer:fuzztest",
+          "//foundation/ability/dmsfwk/test/fuzztest/channelmanager_fuzzer:fuzztest",
+          "//foundation/ability/dmsfwk/test/fuzztest/distributedextensionstub_fuzzer:fuzztest"
         ]
       }
     }
