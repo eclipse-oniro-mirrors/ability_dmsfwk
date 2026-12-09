@@ -1094,5 +1094,351 @@ HWTEST_F(DistributedBmStorageTest, GetStorageDistributeInfo_EmptyBundleName_001,
     DTEST_LOG << "DistributedBmStorageTest GetStorageDistributeInfo_EmptyBundleName_001 end" << std::endl;
 }
 
+namespace {
+constexpr uint32_t TEST_VERSION_CODE = 1000100;
+constexpr uint32_t TEST_COMPATIBLE_VERSION = 1000000;
+constexpr uint32_t TEST_MIN_COMPATIBLE_VERSION = 1000000;
+constexpr uint32_t TEST_TARGET_VERSION = 1000100;
+constexpr int64_t TEST_UPDATE_TIME = 1234567890;
+constexpr uint16_t TEST_BUNDLE_NAME_ID = 5;
+constexpr uint16_t TEST_SECOND_BUNDLE_NAME_ID = 6;
+constexpr int32_t TEST_CONTINUE_TYPE_COUNT = 2;
+constexpr int32_t TEST_CONTINUE_TYPE_COUNT_THIRD = 3;
+constexpr int32_t TEST_MODULE_COUNT = 2;
+const std::string TEST_BUNDLE_NAME = "com.example.bm";
+const std::string TEST_SECOND_BUNDLE_NAME = "com.example.bm.second";
+const std::string TEST_THIRD_BUNDLE_NAME = "com.example.bm.third";
+const std::string TEST_MODULE_NAME = "testModule";
+const std::string TEST_ABILITY_NAME = "TestAbility";
+const std::string TEST_CONTINUE_TYPE = "continueType";
+const std::string TEST_DEVELOPER_ID = "testDeveloperId";
+const std::string TEST_APP_IDENTIFIER = "testAppIdentifier";
+
+AppExecFwk::AbilityInfo CreateAbilityInfo(int32_t continueTypeCount)
+{
+    AppExecFwk::AbilityInfo abilityInfo;
+    abilityInfo.name = TEST_ABILITY_NAME;
+    abilityInfo.moduleName = TEST_MODULE_NAME;
+    for (int32_t index = 0; index < continueTypeCount; ++index) {
+        abilityInfo.continueType.emplace_back(TEST_CONTINUE_TYPE + std::to_string(index));
+    }
+    abilityInfo.continueBundleNames.emplace_back(TEST_BUNDLE_NAME);
+    return abilityInfo;
+}
+
+AppExecFwk::BundleInfo CreateBundleInfo(int32_t moduleCount, int32_t continueTypeCount)
+{
+    AppExecFwk::BundleInfo bundleInfo;
+    bundleInfo.name = TEST_BUNDLE_NAME;
+    bundleInfo.versionCode = TEST_VERSION_CODE;
+    bundleInfo.versionName = "1.0.0";
+    bundleInfo.compatibleVersion = TEST_COMPATIBLE_VERSION;
+    bundleInfo.minCompatibleVersionCode = TEST_MIN_COMPATIBLE_VERSION;
+    bundleInfo.targetVersion = TEST_TARGET_VERSION;
+    bundleInfo.appId = "test.app.id";
+    bundleInfo.updateTime = TEST_UPDATE_TIME;
+    bundleInfo.applicationInfo.enabled = false;
+    for (int32_t index = 0; index < moduleCount; ++index) {
+        AppExecFwk::HapModuleInfo hapModuleInfo;
+        hapModuleInfo.abilityInfos.emplace_back(CreateAbilityInfo(continueTypeCount));
+        bundleInfo.hapModuleInfos.emplace_back(hapModuleInfo);
+    }
+    return bundleInfo;
+}
+} // namespace
+
+/**
+ * @tc.name: DeviceAndNameToKeyTest_001
+ * @tc.desc: test DeviceAndNameToKey joins udid and bundle name
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, DeviceAndNameToKeyTest_001, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest DeviceAndNameToKeyTest_001 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    EXPECT_EQ(dmsBmStorage_->DeviceAndNameToKey("udid", TEST_BUNDLE_NAME), "udid_" + TEST_BUNDLE_NAME);
+    DTEST_LOG << "DistributedBmStorageTest DeviceAndNameToKeyTest_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeviceAndNameToKeyTest_002
+ * @tc.desc: test DeviceAndNameToKey with an empty udid
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, DeviceAndNameToKeyTest_002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest DeviceAndNameToKeyTest_002 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    EXPECT_EQ(dmsBmStorage_->DeviceAndNameToKey("", TEST_BUNDLE_NAME), "_" + TEST_BUNDLE_NAME);
+    DTEST_LOG << "DistributedBmStorageTest DeviceAndNameToKeyTest_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: DeviceAndNameToKeyTest_003
+ * @tc.desc: test DeviceAndNameToKey with an empty bundle name
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, DeviceAndNameToKeyTest_003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest DeviceAndNameToKeyTest_003 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    EXPECT_EQ(dmsBmStorage_->DeviceAndNameToKey("udid", ""), "udid_");
+    DTEST_LOG << "DistributedBmStorageTest DeviceAndNameToKeyTest_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: CreateBundleNameIdTest_001
+ * @tc.desc: test CreateBundleNameId returns the first id for an empty table
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, CreateBundleNameIdTest_001, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest CreateBundleNameIdTest_001 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    uint16_t bundleNameId = dmsBmStorage_->CreateBundleNameId(TEST_BUNDLE_NAME);
+    EXPECT_EQ(bundleNameId, 0);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_.size(), 1u);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_[0], TEST_BUNDLE_NAME);
+    DTEST_LOG << "DistributedBmStorageTest CreateBundleNameIdTest_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: CreateBundleNameIdTest_002
+ * @tc.desc: test CreateBundleNameId increases the id for a non-empty table
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, CreateBundleNameIdTest_002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest CreateBundleNameIdTest_002 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    EXPECT_EQ(dmsBmStorage_->CreateBundleNameId(TEST_BUNDLE_NAME), 0);
+    uint16_t secondId = dmsBmStorage_->CreateBundleNameId(TEST_BUNDLE_NAME + "2");
+    EXPECT_EQ(secondId, 1);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_.size(), 2u);
+    DTEST_LOG << "DistributedBmStorageTest CreateBundleNameIdTest_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: AddBundleNameIdTest_001
+ * @tc.desc: test AddBundleNameId inserts the table entry
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, AddBundleNameIdTest_001, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest AddBundleNameIdTest_001 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    dmsBmStorage_->AddBundleNameId(TEST_BUNDLE_NAME_ID, TEST_BUNDLE_NAME);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_.size(), 1u);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_[TEST_BUNDLE_NAME_ID], TEST_BUNDLE_NAME);
+    DTEST_LOG << "DistributedBmStorageTest AddBundleNameIdTest_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: DelBundleNameIdTest_002
+ * @tc.desc: test DelBundleNameId removes the table entry
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, DelBundleNameIdTest_002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest DelBundleNameIdTest_002 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    dmsBmStorage_->AddBundleNameId(TEST_BUNDLE_NAME_ID, TEST_BUNDLE_NAME);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_.size(), 1u);
+    dmsBmStorage_->DelBundleNameId(TEST_BUNDLE_NAME);
+    EXPECT_TRUE(dmsBmStorage_->bundleNameIdTables_.empty());
+    DTEST_LOG << "DistributedBmStorageTest DelBundleNameIdTest_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: AddBundleNameIdTest_002
+ * @tc.desc: test AddBundleNameId keeps both ids and ignores a duplicated key
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, AddBundleNameIdTest_002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest AddBundleNameIdTest_002 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    dmsBmStorage_->AddBundleNameId(TEST_BUNDLE_NAME_ID, TEST_BUNDLE_NAME);
+    dmsBmStorage_->AddBundleNameId(TEST_SECOND_BUNDLE_NAME_ID, TEST_SECOND_BUNDLE_NAME);
+    ASSERT_EQ(dmsBmStorage_->bundleNameIdTables_.size(), 2u);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_[TEST_SECOND_BUNDLE_NAME_ID], TEST_SECOND_BUNDLE_NAME);
+    dmsBmStorage_->AddBundleNameId(TEST_BUNDLE_NAME_ID, TEST_SECOND_BUNDLE_NAME);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_.size(), 2u);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_[TEST_BUNDLE_NAME_ID], TEST_BUNDLE_NAME);
+    DTEST_LOG << "DistributedBmStorageTest AddBundleNameIdTest_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: DelBundleNameIdTest_003
+ * @tc.desc: test DelBundleNameId keeps the table when the name is absent
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, DelBundleNameIdTest_003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest DelBundleNameIdTest_003 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    dmsBmStorage_->AddBundleNameId(TEST_BUNDLE_NAME_ID, TEST_BUNDLE_NAME);
+    dmsBmStorage_->AddBundleNameId(TEST_SECOND_BUNDLE_NAME_ID, TEST_SECOND_BUNDLE_NAME);
+    dmsBmStorage_->DelBundleNameId(TEST_THIRD_BUNDLE_NAME);
+    ASSERT_EQ(dmsBmStorage_->bundleNameIdTables_.size(), 2u);
+    dmsBmStorage_->DelBundleNameId(TEST_BUNDLE_NAME);
+    ASSERT_EQ(dmsBmStorage_->bundleNameIdTables_.size(), 1u);
+    EXPECT_EQ(dmsBmStorage_->bundleNameIdTables_[TEST_SECOND_BUNDLE_NAME_ID], TEST_SECOND_BUNDLE_NAME);
+    DTEST_LOG << "DistributedBmStorageTest DelBundleNameIdTest_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: TryTwiceTest_001
+ * @tc.desc: test TryTwice calls the function once on success
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, TryTwiceTest_001, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest TryTwiceTest_001 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    int32_t callCount = 0;
+    auto func = [&callCount]() {
+        ++callCount;
+        return DistributedKv::Status::SUCCESS;
+    };
+    dmsBmStorage_->TryTwice(func);
+    EXPECT_EQ(callCount, 1);
+    DTEST_LOG << "DistributedBmStorageTest TryTwiceTest_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: TryTwiceTest_002
+ * @tc.desc: test TryTwice calls the function twice on ipc error
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, TryTwiceTest_002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest TryTwiceTest_002 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    int32_t callCount = 0;
+    auto func = [&callCount]() {
+        ++callCount;
+        return DistributedKv::Status::IPC_ERROR;
+    };
+    dmsBmStorage_->TryTwice(func);
+    EXPECT_EQ(callCount, 2);
+    DTEST_LOG << "DistributedBmStorageTest TryTwiceTest_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ConvertToDistributedBundleInfoTest_002
+ * @tc.desc: test ConvertToDistributedBundleInfo returns the default info for an empty name
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, ConvertToDistributedBundleInfoTest_002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest ConvertToDistributedBundleInfoTest_002 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    AppExecFwk::BundleInfo bundleInfo;
+    AppExecFwk::AppProvisionInfo appProvisionInfo;
+    std::vector<std::string> srcAppIdentifierVec;
+    DmsBundleInfo distributedBundleInfo =
+        dmsBmStorage_->ConvertToDistributedBundleInfo(bundleInfo, appProvisionInfo, srcAppIdentifierVec);
+    EXPECT_TRUE(distributedBundleInfo.bundleName.empty());
+    EXPECT_TRUE(distributedBundleInfo.dmsAbilityInfos.empty());
+    EXPECT_EQ(distributedBundleInfo.version, 1u);
+    EXPECT_TRUE(dmsBmStorage_->bundleNameIdTables_.empty());
+    DTEST_LOG << "DistributedBmStorageTest ConvertToDistributedBundleInfoTest_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ConvertToDistributedBundleInfoTest_003
+ * @tc.desc: test ConvertToDistributedBundleInfo maps the bundle fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, ConvertToDistributedBundleInfoTest_003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest ConvertToDistributedBundleInfoTest_003 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    AppExecFwk::BundleInfo bundleInfo = CreateBundleInfo(1, TEST_CONTINUE_TYPE_COUNT);
+    AppExecFwk::AppProvisionInfo appProvisionInfo;
+    appProvisionInfo.developerId = TEST_DEVELOPER_ID;
+    appProvisionInfo.appIdentifier = TEST_APP_IDENTIFIER;
+    std::vector<std::string> srcAppIdentifierVec = { TEST_APP_IDENTIFIER };
+    DmsBundleInfo distributedBundleInfo =
+        dmsBmStorage_->ConvertToDistributedBundleInfo(bundleInfo, appProvisionInfo, srcAppIdentifierVec);
+    EXPECT_EQ(distributedBundleInfo.bundleName, TEST_BUNDLE_NAME);
+    EXPECT_EQ(distributedBundleInfo.versionCode, TEST_VERSION_CODE);
+    EXPECT_EQ(distributedBundleInfo.compatibleVersionCode, TEST_COMPATIBLE_VERSION);
+    EXPECT_EQ(distributedBundleInfo.minCompatibleVersion, TEST_MIN_COMPATIBLE_VERSION);
+    EXPECT_EQ(distributedBundleInfo.targetVersionCode, TEST_TARGET_VERSION);
+    EXPECT_EQ(distributedBundleInfo.updateTime, TEST_UPDATE_TIME);
+    EXPECT_FALSE(distributedBundleInfo.enabled);
+    EXPECT_EQ(distributedBundleInfo.bundleNameId, 0);
+    EXPECT_EQ(distributedBundleInfo.developerId, TEST_DEVELOPER_ID);
+    EXPECT_EQ(distributedBundleInfo.appIdentifier, TEST_APP_IDENTIFIER);
+    EXPECT_EQ(distributedBundleInfo.appIdentifierVec.size(), 1u);
+    ASSERT_EQ(distributedBundleInfo.dmsAbilityInfos.size(), 1u);
+    EXPECT_EQ(distributedBundleInfo.dmsAbilityInfos[0].abilityName, TEST_ABILITY_NAME);
+    EXPECT_EQ(distributedBundleInfo.dmsAbilityInfos[0].continueType.size(), TEST_CONTINUE_TYPE_COUNT);
+    ASSERT_EQ(distributedBundleInfo.dmsAbilityInfos[0].continueTypeId.size(), TEST_CONTINUE_TYPE_COUNT);
+    EXPECT_EQ(distributedBundleInfo.dmsAbilityInfos[0].continueTypeId[0], 0);
+    DTEST_LOG << "DistributedBmStorageTest ConvertToDistributedBundleInfoTest_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: ConvertToDistributedBundleInfoTest_004
+ * @tc.desc: test ConvertToDistributedBundleInfo keeps the ability order across modules
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, ConvertToDistributedBundleInfoTest_004, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest ConvertToDistributedBundleInfoTest_004 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    AppExecFwk::BundleInfo bundleInfo = CreateBundleInfo(TEST_MODULE_COUNT, TEST_CONTINUE_TYPE_COUNT);
+    AppExecFwk::AppProvisionInfo appProvisionInfo;
+    std::vector<std::string> srcAppIdentifierVec;
+    DmsBundleInfo distributedBundleInfo =
+        dmsBmStorage_->ConvertToDistributedBundleInfo(bundleInfo, appProvisionInfo, srcAppIdentifierVec);
+    ASSERT_EQ(distributedBundleInfo.dmsAbilityInfos.size(), TEST_MODULE_COUNT);
+    ASSERT_EQ(distributedBundleInfo.dmsAbilityInfos[1].continueTypeId.size(), TEST_CONTINUE_TYPE_COUNT);
+    EXPECT_EQ(distributedBundleInfo.dmsAbilityInfos[1].continueTypeId[0], TEST_CONTINUE_TYPE_COUNT);
+    DTEST_LOG << "DistributedBmStorageTest ConvertToDistributedBundleInfoTest_004 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetDmsAbilityInfosTest_001
+ * @tc.desc: test GetDmsAbilityInfos fills the continue type ids
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, GetDmsAbilityInfosTest_001, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest GetDmsAbilityInfosTest_001 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    DmsBundleInfo distributedBundleInfo;
+    AppExecFwk::HapModuleInfo hapModuleInfo;
+    hapModuleInfo.abilityInfos.emplace_back(CreateAbilityInfo(TEST_CONTINUE_TYPE_COUNT_THIRD));
+    uint8_t pos = 0;
+    dmsBmStorage_->GetDmsAbilityInfos(distributedBundleInfo, hapModuleInfo, pos);
+    ASSERT_EQ(distributedBundleInfo.dmsAbilityInfos.size(), 1u);
+    EXPECT_EQ(distributedBundleInfo.dmsAbilityInfos[0].continueType.size(), TEST_CONTINUE_TYPE_COUNT_THIRD);
+    EXPECT_EQ(distributedBundleInfo.dmsAbilityInfos[0].continueBundleName.size(), 1u);
+    EXPECT_EQ(pos, TEST_CONTINUE_TYPE_COUNT_THIRD);
+    DTEST_LOG << "DistributedBmStorageTest GetDmsAbilityInfosTest_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: GetDmsAbilityInfosTest_002
+ * @tc.desc: test GetDmsAbilityInfos does nothing for a module without abilities
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedBmStorageTest, GetDmsAbilityInfosTest_002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedBmStorageTest GetDmsAbilityInfosTest_002 start" << std::endl;
+    ASSERT_TRUE(dmsBmStorage_ != nullptr);
+    DmsBundleInfo distributedBundleInfo;
+    AppExecFwk::HapModuleInfo hapModuleInfo;
+    uint8_t pos = 0;
+    dmsBmStorage_->GetDmsAbilityInfos(distributedBundleInfo, hapModuleInfo, pos);
+    EXPECT_TRUE(distributedBundleInfo.dmsAbilityInfos.empty());
+    EXPECT_EQ(pos, 0);
+    DTEST_LOG << "DistributedBmStorageTest GetDmsAbilityInfosTest_002 end" << std::endl;
+}
+
 } // namespace DistributedSchedule
 } // namespace OHOS
