@@ -25,15 +25,15 @@ class IChannelListener {
 public:
     IChannelListener() = default;
     virtual ~IChannelListener() = default;
-    virtual void OnConnect(const int32_t channelId) const;
-    virtual void OnDisConnect(const int32_t channelId, const ShutdownReason& reason) const;
-    virtual void OnStream(const int32_t channelId, const std::shared_ptr<AVTransStreamData>& stream) const;
-    virtual void OnBytes(const int32_t channelId, const std::shared_ptr<AVTransDataBuffer>& buffer) const;
-    virtual void OnMessage(const int32_t channelId, const std::shared_ptr<AVTransDataBuffer>& buffer) const;
-    virtual void OnError(const int32_t channelId, const int32_t errorCode) const;
-    virtual void OnSendFile(const int32_t channelId, const FileInfo& info) const;
-    virtual void OnRecvFile(const int32_t channelId, const FileInfo& info) const;
-    virtual const char* GetRecvPath(const int32_t channelId) const;
+    virtual void OnConnect(const int32_t channelId) const = 0;
+    virtual void OnDisConnect(const int32_t channelId, const ShutdownReason& reason) const = 0;
+    virtual void OnStream(const int32_t channelId, const std::shared_ptr<AVTransStreamData>& stream) const = 0;
+    virtual void OnBytes(const int32_t channelId, const std::shared_ptr<AVTransDataBuffer>& buffer) const = 0;
+    virtual void OnMessage(const int32_t channelId, const std::shared_ptr<AVTransDataBuffer>& buffer) const = 0;
+    virtual void OnError(const int32_t channelId, const int32_t errorCode) const = 0;
+    virtual void OnSendFile(const int32_t channelId, const FileInfo& info) const = 0;
+    virtual void OnRecvFile(const int32_t channelId, const FileInfo& info) const = 0;
+    virtual const char* GetRecvPath(const int32_t channelId) const = 0;
 };
 }
 }
