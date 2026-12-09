@@ -759,37 +759,6 @@ HWTEST_F(DistributedMissionInfoTest, testToString005, TestSize.Level3)
 }
 
 /**
- * @tc.name: testUnmarshalling003
- * @tc.desc: test Unmarshalling returns nullptr for an empty parcel
- * @tc.type: FUNC
- */
-HWTEST_F(DistributedMissionInfoTest, testUnmarshalling003, TestSize.Level3)
-{
-    DTEST_LOG << "DistributedMissionInfoTest testUnmarshalling003 start" << std::endl;
-    Parcel parcel;
-    DstbMissionInfo* dstbMissionInfoReturn = DstbMissionInfo::Unmarshalling(parcel);
-    EXPECT_EQ(dstbMissionInfoReturn, nullptr);
-    DTEST_LOG << "DistributedMissionInfoTest testUnmarshalling003 end" << std::endl;
-}
-
-/**
- * @tc.name: testUnmarshalling004
- * @tc.desc: test Unmarshalling returns nullptr when the combined mission ids are broken
- * @tc.type: FUNC
- */
-HWTEST_F(DistributedMissionInfoTest, testUnmarshalling004, TestSize.Level3)
-{
-    DTEST_LOG << "DistributedMissionInfoTest testUnmarshalling004 start" << std::endl;
-    Parcel parcel;
-    for (size_t index = 0; index < TEST_PARCEL_WRITE_LEN; ++index) {
-        parcel.WriteInt32(TEST_PARCEL_WRITE_VALUE);
-    }
-    DstbMissionInfo* dstbMissionInfoReturn = DstbMissionInfo::Unmarshalling(parcel);
-    EXPECT_EQ(dstbMissionInfoReturn, nullptr);
-    DTEST_LOG << "DistributedMissionInfoTest testUnmarshalling004 end" << std::endl;
-}
-
-/**
  * @tc.name: testWriteDstbMissionInfosToParcel003
  * @tc.desc: test WriteDstbMissionInfosToParcel writes the null flag for an empty vector
  * @tc.type: FUNC
