@@ -804,6 +804,7 @@ ohos_unittest("dmscontinuerecommendmgrtest") {
   sources = [
     "unittest/mission/notification/dms_continue_recommend_manager_test.cpp",
     "unittest/mission/notification/dms_continue_recommend_info_test.cpp",
+    "unittest/mission/notification/dms_continue_recommend_info_ext_test.cpp",
     "unittest/mock/bundle_manager_internal_mock.cpp",
     "unittest/mock/dms_continue_condition_manager_mock.cpp",
     "unittest/mock/dtbschedmgr_device_info_storage_mock.cpp",
@@ -854,6 +855,7 @@ ohos_unittest("dmscontinuemgrtest") {
   sources = [
     "unittest/mission/notification/dms_continue_send_manager_test.cpp",
     "unittest/mission/notification/dms_continue_send_strategy_test.cpp",
+    "unittest/mission/notification/dms_continue_send_strategy_ext_test.cpp",
     "unittest/mock/bundle_manager_internal_mock.cpp",
     "unittest/mock/dms_continue_condition_manager_mock.cpp",
     "unittest/mock/dsched_sync_e2e_mock.cpp",
