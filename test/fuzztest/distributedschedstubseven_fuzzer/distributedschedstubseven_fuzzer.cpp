@@ -92,7 +92,7 @@ void DisconnectAbilityFromRemoteInnerFuzzTest(const uint8_t* data, size_t size)
     PARCEL_WRITE_HELPER_NORET(dataParcel, String, str);
     DistributedSchedService::GetInstance().DisconnectAbilityFromRemoteInner(dataParcel, reply);
     DistributedSchedService::GetInstance().ProcessCallerDied(connect, int32Data);
-    DistributedSchedService::GetInstance().ProcessCalleeDied(connect);
+    DistributedSchedService::GetInstance().ProcessCalleeDied(connect, connect);
 }
 
 void NotifyProcessDiedFromRemoteInnerFuzzTest(const uint8_t* data, size_t size)
