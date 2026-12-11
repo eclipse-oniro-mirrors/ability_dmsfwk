@@ -19,6 +19,8 @@
 #include <cinttypes>
 #include <dlfcn.h>
 #include <unistd.h>
+#include <utility>
+#include <vector>
 
 #include "ability_manager_client.h"
 #include "ability_manager_errors.h"
@@ -815,6 +817,14 @@ void DistributedSchedService::DeviceOfflineNotifyAfterDelete(const std::string& 
 bool DistributedSchedService::Init()
 {
     HILOGD("ready to init.");
+    if (appNotifyHandler_ == nullptr) {
+        // dedicated runner for notifying apps, so that offline cleanup(dmsAdapter runner)
+        // will not be blocked by any misbehaving app callback.
+        // create it before any listener is registered, device offline events may arrive
+        // as soon as DnetworkAdapter is inited.
+        auto runner = AppExecFwk::EventRunner::Create("DmsAppNotify");
+        appNotifyHandler_ = std::make_shared<AppExecFwk::EventHandler>(runner);
+    }
     InitDeviceCfg();
     DmsContinueTime::GetInstance().Init();
     DnetworkAdapter::GetInstance()->Init();
@@ -3394,6 +3404,7 @@ int32_t DistributedSchedService::NotifyProcessDiedFromRemote(const CallerInfo& c
 
 void DistributedSchedService::RemoveConnectAbilityInfo(const std::string& deviceId)
 {
+    std::vector<std::pair<sptr<IRemoteObject>, std::list<AppExecFwk::ElementName>>> notifyList;
     {
         std::lock_guard<std::mutex> autoLock(distributedLock_);
         for (auto iter = distributedConnectAbilityMap_.begin(); iter != distributedConnectAbilityMap_.end();) {
@@ -3404,7 +3415,9 @@ void DistributedSchedService::RemoveConnectAbilityInfo(const std::string& device
             });
             CallerInfo callerInfo;
             if (itSession != sessionsList.end()) {
-                NotifyDeviceOfflineToAppLocked(iter->first, *itSession);
+                // collect the callback first, notify the app after the lock is released,
+                // so that app side misbehavior cannot hold distributedLock_
+                notifyList.emplace_back(iter->first, itSession->GetElementsList());
                 callerInfo = itSession->GetCallerInfo();
                 sessionsList.erase(itSession);
             }
@@ -3437,6 +3450,12 @@ void DistributedSchedService::RemoveConnectAbilityInfo(const std::string& device
                 iter++;
             }
         }
+    }
+
+    // notify apps after both locks are released, on a dedicated runner,
+    // so app callbacks can neither block the locks nor stall the offline cleanup
+    for (const auto& [connect, elementsList] : notifyList) {
+        PostNotifyDeviceOfflineToApp(connect, elementsList);
     }
 }
 
@@ -3480,10 +3499,26 @@ void DistributedSchedService::ProcessFreeInstallOffline(const std::string& devic
     dmsCallbackTask_->NotifyDeviceOffline(deviceId);
 }
 
-void DistributedSchedService::NotifyDeviceOfflineToAppLocked(const sptr<IRemoteObject>& connect,
-    const ConnectAbilitySession& session)
+void DistributedSchedService::PostNotifyDeviceOfflineToApp(const sptr<IRemoteObject>& connect,
+    const std::list<AppExecFwk::ElementName>& elementsList)
 {
-    std::list<AppExecFwk::ElementName> elementsList = session.GetElementsList();
+    if (connect == nullptr) {
+        return;
+    }
+    auto notifyTask = [this, connect, elementsList]() {
+        NotifyDeviceOfflineToApp(connect, elementsList);
+    };
+    if (appNotifyHandler_ == nullptr || !appNotifyHandler_->PostTask(notifyTask)) {
+        // handler not ready or post failed, notify on current thread directly.
+        // appNotifyHandler_ is created in Init() before any device event listener
+        // is registered, so this fallback is only expected in UT environment.
+        notifyTask();
+    }
+}
+
+void DistributedSchedService::NotifyDeviceOfflineToApp(const sptr<IRemoteObject>& connect,
+    const std::list<AppExecFwk::ElementName>& elementsList)
+{
     for (const auto& element : elementsList) {
         int32_t errCode = NotifyApp(connect, element, DEVICE_OFFLINE_ERR);
         if (errCode != ERR_NONE) {
@@ -3505,6 +3540,11 @@ int32_t DistributedSchedService::NotifyApp(const sptr<IRemoteObject>& connect,
     PARCEL_WRITE_HELPER(data, Parcelable, &element);
     PARCEL_WRITE_HELPER(data, Int32, errCode);
     MessageParcel reply;
+    // keep synchronous IPC for compatibility, for example sync transactions can
+    // wake up a frozen app to deliver the notification. The blocking risk is
+    // contained: NotifyApp is only invoked outside the locks, on the dedicated
+    // DmsAppNotify runner, so a misbehaving app can only stall this notify
+    // runner, instead of distributedLock_ or the dmsAdapter cleanup runner.
     MessageOption option;
     return connect->SendRequest(IAbilityConnection::ON_ABILITY_DISCONNECT_DONE, data, reply, option);
 }

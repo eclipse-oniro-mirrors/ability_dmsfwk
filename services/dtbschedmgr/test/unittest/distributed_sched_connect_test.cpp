@@ -14,6 +14,10 @@
  */
 #include "gtest/gtest.h"
 
+#include <atomic>
+#include <memory>
+#include <unistd.h>
+
 #include "ability_connect_callback_interface.h"
 #include "ability_connect_callback_stub.h"
 #include "device_manager.h"
@@ -76,6 +80,83 @@ public:
 private:
     sptr<IRemoteObject> distributedConnection_;
 };
+
+class CountingAbilityConnectCallbackTest : public AAFwk::AbilityConnectionStub {
+public:
+    CountingAbilityConnectCallbackTest() = default;
+    ~CountingAbilityConnectCallbackTest() = default;
+
+    // NotifyApp writes the DMS connection callback token, which may not be accepted by
+    // AbilityConnectionStub in the UT environment, so parse the parcel directly here.
+    int OnRemoteRequest(uint32_t code, MessageParcel &data, MessageParcel &reply,
+        MessageOption &option) override
+    {
+        data.ReadInterfaceToken();
+        if (code != IAbilityConnection::ON_ABILITY_DISCONNECT_DONE) {
+            return ERROR_CONNECT_CODE;
+        }
+        std::unique_ptr<AppExecFwk::ElementName> element(data.ReadParcelable<AppExecFwk::ElementName>());
+        if (element == nullptr) {
+            return ERROR_CONNECT_CODE;
+        }
+        OnAbilityDisconnectDone(*element, data.ReadInt32());
+        return ERR_OK;
+    }
+
+    void OnAbilityConnectDone(const AppExecFwk::ElementName& element,
+        const sptr<IRemoteObject>& remoteObject, int32_t resultCode) override {}
+    void OnAbilityDisconnectDone(const AppExecFwk::ElementName& element,
+        int32_t resultCode) override
+    {
+        disconnectCount_.fetch_add(1);
+    }
+
+    int32_t GetDisconnectCount() const
+    {
+        return disconnectCount_.load();
+    }
+
+private:
+    std::atomic<int32_t> disconnectCount_ {0};
+};
+
+class BadAbilityConnectCallbackTest : public AAFwk::AbilityConnectionStub {
+public:
+    BadAbilityConnectCallbackTest() = default;
+    ~BadAbilityConnectCallbackTest() = default;
+
+    // simulates a misbehaving app stub which returns error and never sends a valid reply
+    int OnRemoteRequest(uint32_t code, MessageParcel &data, MessageParcel &reply,
+        MessageOption &option) override
+    {
+        return ERROR_CONNECT_CODE;
+    }
+
+    void OnAbilityConnectDone(const AppExecFwk::ElementName& element,
+        const sptr<IRemoteObject>& remoteObject, int32_t resultCode) override {}
+    void OnAbilityDisconnectDone(const AppExecFwk::ElementName& element,
+        int32_t resultCode) override {}
+};
+
+namespace {
+constexpr int32_t NOTIFY_WAIT_TIMEOUT_MS = 5000;
+constexpr int32_t NOTIFY_WAIT_INTERVAL_MS = 10;
+// one millisecond equals one thousand microseconds
+constexpr int32_t MILLISECOND_TO_MICROSECOND = 1000;
+}
+
+static bool WaitForDisconnectCount(const sptr<CountingAbilityConnectCallbackTest>& connect, int32_t expected)
+{
+    int32_t waited = 0;
+    while (waited < NOTIFY_WAIT_TIMEOUT_MS) {
+        if (connect->GetDisconnectCount() >= expected) {
+            return true;
+        }
+        usleep(NOTIFY_WAIT_INTERVAL_MS * MILLISECOND_TO_MICROSECOND);
+        waited += NOTIFY_WAIT_INTERVAL_MS;
+    }
+    return connect->GetDisconnectCount() >= expected;
+}
 
 class DistributedSchedConnectTest : public testing::Test {
 public:
@@ -1047,6 +1128,215 @@ HWTEST_F(DistributedSchedConnectTest, NotifyApp002, TestSize.Level4)
     int32_t ret = DistributedSchedService::GetInstance().NotifyApp(nullptr, element, 0);
     EXPECT_NE(ret, ERR_OK);
     DTEST_LOG << "DistributedSchedConnectTest NotifyApp002 end" << std::endl;
+}
+
+/**
+ * @tc.name: PostNotifyDeviceOfflineToApp001
+ * @tc.desc: post notify device offline to app with null connect.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, PostNotifyDeviceOfflineToApp001, TestSize.Level4)
+{
+    DTEST_LOG << "DistributedSchedConnectTest PostNotifyDeviceOfflineToApp001 start" << std::endl;
+    std::list<AppExecFwk::ElementName> elementsList;
+    elementsList.emplace_back("", "ohos.demo.bundleName", "abilityName");
+    DistributedSchedService::GetInstance().appNotifyHandler_ = nullptr;
+    EXPECT_NO_FATAL_FAILURE(
+        DistributedSchedService::GetInstance().PostNotifyDeviceOfflineToApp(nullptr, elementsList));
+    DTEST_LOG << "DistributedSchedConnectTest PostNotifyDeviceOfflineToApp001 end" << std::endl;
+}
+
+/**
+ * @tc.name: PostNotifyDeviceOfflineToApp002
+ * @tc.desc: post notify device offline to app with handler not ready, notify on current thread.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, PostNotifyDeviceOfflineToApp002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedSchedConnectTest PostNotifyDeviceOfflineToApp002 start" << std::endl;
+    sptr<CountingAbilityConnectCallbackTest> connect(new CountingAbilityConnectCallbackTest());
+    std::list<AppExecFwk::ElementName> elementsList;
+    elementsList.emplace_back("", "ohos.demo.bundleName", "abilityName");
+    elementsList.emplace_back("", "ohos.demo.bundleName", "anotherAbilityName");
+    // handler is null, notification is sent on the current thread synchronously
+    DistributedSchedService::GetInstance().appNotifyHandler_ = nullptr;
+    EXPECT_NO_FATAL_FAILURE(
+        DistributedSchedService::GetInstance().PostNotifyDeviceOfflineToApp(connect, elementsList));
+    EXPECT_EQ(connect->GetDisconnectCount(), 2);
+    DTEST_LOG << "DistributedSchedConnectTest PostNotifyDeviceOfflineToApp002 end" << std::endl;
+}
+
+/**
+ * @tc.name: PostNotifyDeviceOfflineToApp003
+ * @tc.desc: post notify device offline to app with handler ready, notify on dedicated runner.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, PostNotifyDeviceOfflineToApp003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedSchedConnectTest PostNotifyDeviceOfflineToApp003 start" << std::endl;
+    sptr<CountingAbilityConnectCallbackTest> connect(new CountingAbilityConnectCallbackTest());
+    std::list<AppExecFwk::ElementName> elementsList;
+    elementsList.emplace_back("", "ohos.demo.bundleName", "abilityName");
+    elementsList.emplace_back("", "ohos.demo.bundleName", "anotherAbilityName");
+    auto runner = AppExecFwk::EventRunner::Create("DmsAppNotifyUT");
+    DistributedSchedService::GetInstance().appNotifyHandler_ =
+        std::make_shared<AppExecFwk::EventHandler>(runner);
+    EXPECT_NO_FATAL_FAILURE(
+        DistributedSchedService::GetInstance().PostNotifyDeviceOfflineToApp(connect, elementsList));
+    // notification is posted to the dedicated runner asynchronously
+    EXPECT_TRUE(WaitForDisconnectCount(connect, 2));
+    DistributedSchedService::GetInstance().appNotifyHandler_ = nullptr;
+    DTEST_LOG << "DistributedSchedConnectTest PostNotifyDeviceOfflineToApp003 end" << std::endl;
+}
+
+/**
+ * @tc.name: PostNotifyDeviceOfflineToApp004
+ * @tc.desc: post notify device offline to app while posting task failed, notify on current thread.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, PostNotifyDeviceOfflineToApp004, TestSize.Level4)
+{
+    DTEST_LOG << "DistributedSchedConnectTest PostNotifyDeviceOfflineToApp004 start" << std::endl;
+    sptr<CountingAbilityConnectCallbackTest> connect(new CountingAbilityConnectCallbackTest());
+    std::list<AppExecFwk::ElementName> elementsList;
+    elementsList.emplace_back("", "ohos.demo.bundleName", "abilityName");
+    // a handler without a runner fails to post the task, fallback to notify on current thread
+    DistributedSchedService::GetInstance().appNotifyHandler_ =
+        std::make_shared<AppExecFwk::EventHandler>(nullptr);
+    EXPECT_NO_FATAL_FAILURE(
+        DistributedSchedService::GetInstance().PostNotifyDeviceOfflineToApp(connect, elementsList));
+    EXPECT_EQ(connect->GetDisconnectCount(), 1);
+    DistributedSchedService::GetInstance().appNotifyHandler_ = nullptr;
+    DTEST_LOG << "DistributedSchedConnectTest PostNotifyDeviceOfflineToApp004 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyDeviceOfflineToApp001
+ * @tc.desc: notify device offline to app with empty elements list.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, NotifyDeviceOfflineToApp001, TestSize.Level4)
+{
+    DTEST_LOG << "DistributedSchedConnectTest NotifyDeviceOfflineToApp001 start" << std::endl;
+    sptr<CountingAbilityConnectCallbackTest> connect(new CountingAbilityConnectCallbackTest());
+    std::list<AppExecFwk::ElementName> elementsList;
+    EXPECT_NO_FATAL_FAILURE(
+        DistributedSchedService::GetInstance().NotifyDeviceOfflineToApp(connect, elementsList));
+    EXPECT_EQ(connect->GetDisconnectCount(), 0);
+    DTEST_LOG << "DistributedSchedConnectTest NotifyDeviceOfflineToApp001 end" << std::endl;
+}
+
+/**
+ * @tc.name: NotifyDeviceOfflineToApp002
+ * @tc.desc: notify device offline to an error stub, just print warning log.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, NotifyDeviceOfflineToApp002, TestSize.Level4)
+{
+    DTEST_LOG << "DistributedSchedConnectTest NotifyDeviceOfflineToApp002 start" << std::endl;
+    sptr<BadAbilityConnectCallbackTest> connect(new BadAbilityConnectCallbackTest());
+    std::list<AppExecFwk::ElementName> elementsList;
+    elementsList.emplace_back("", "ohos.demo.bundleName", "abilityName");
+    EXPECT_NO_FATAL_FAILURE(
+        DistributedSchedService::GetInstance().NotifyDeviceOfflineToApp(connect, elementsList));
+    DTEST_LOG << "DistributedSchedConnectTest NotifyDeviceOfflineToApp002 end" << std::endl;
+}
+
+/**
+ * @tc.name: RemoveConnectAbilityInfo001
+ * @tc.desc: remove connect ability info, entry removed and app notified synchronously.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, RemoveConnectAbilityInfo001, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedSchedConnectTest RemoveConnectAbilityInfo001 start" << std::endl;
+    OHOS::AAFwk::Want want;
+    want.SetElementName("", "ohos.demo.bundleName", "abilityName");
+    auto& connectionMap = DistributedSchedService::GetInstance().distributedConnectAbilityMap_;
+    auto& distributedLock = DistributedSchedService::GetInstance().distributedLock_;
+    auto& trackingUidMap = DistributedSchedService::GetInstance().trackingUidMap_;
+    int32_t uid = IPCSkeleton::GetCallingUid();
+    uint32_t oldCount = trackingUidMap[uid];
+
+    sptr<CountingAbilityConnectCallbackTest> connect(new CountingAbilityConnectCallbackTest());
+    AddSession(connect, "123_local_device_id", "123_remote_device_id", want);
+    // handler is null, notification is sent on the current thread synchronously
+    DistributedSchedService::GetInstance().appNotifyHandler_ = nullptr;
+    DistributedSchedService::GetInstance().RemoveConnectAbilityInfo("123_remote_device_id");
+    {
+        std::lock_guard<std::mutex> autoLock(distributedLock);
+        EXPECT_EQ(connectionMap.find(connect), connectionMap.end());
+        EXPECT_EQ(trackingUidMap[uid] - oldCount, static_cast<uint32_t>(0));
+    }
+    EXPECT_EQ(connect->GetDisconnectCount(), 1);
+    DTEST_LOG << "DistributedSchedConnectTest RemoveConnectAbilityInfo001 end" << std::endl;
+}
+
+/**
+ * @tc.name: RemoveConnectAbilityInfo002
+ * @tc.desc: remove connect ability info with multiple sessions, only the matched session is removed.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, RemoveConnectAbilityInfo002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedSchedConnectTest RemoveConnectAbilityInfo002 start" << std::endl;
+    OHOS::AAFwk::Want want1;
+    want1.SetElementName("", "ohos.demo.bundleName", "abilityName");
+    OHOS::AAFwk::Want want2;
+    want2.SetElementName("", "ohos.demo.bundleName", "anotherAbilityName");
+    auto& connectionMap = DistributedSchedService::GetInstance().distributedConnectAbilityMap_;
+    auto& distributedLock = DistributedSchedService::GetInstance().distributedLock_;
+
+    sptr<CountingAbilityConnectCallbackTest> connect(new CountingAbilityConnectCallbackTest());
+    // one session to 123_remote_device_id with two elements, another session to 789_remote_device_id
+    AddSession(connect, "123_local_device_id", "123_remote_device_id", want1);
+    AddSession(connect, "123_local_device_id", "123_remote_device_id", want2);
+    AddSession(connect, "123_local_device_id", "789_remote_device_id", want1);
+    DistributedSchedService::GetInstance().appNotifyHandler_ = nullptr;
+    DistributedSchedService::GetInstance().RemoveConnectAbilityInfo("123_remote_device_id");
+    {
+        std::lock_guard<std::mutex> autoLock(distributedLock);
+        auto iter = connectionMap.find(connect);
+        EXPECT_NE(iter, connectionMap.end());
+        // only the session to 123_remote_device_id is removed
+        EXPECT_EQ(iter->second.size(), static_cast<size_t>(1));
+        EXPECT_EQ(iter->second.front().GetDestinationDeviceId(), "789_remote_device_id");
+    }
+    // only the two elements of the matched session are notified
+    EXPECT_EQ(connect->GetDisconnectCount(), 2);
+    RemoveSession(connect);
+    DTEST_LOG << "DistributedSchedConnectTest RemoveConnectAbilityInfo002 end" << std::endl;
+}
+
+/**
+ * @tc.name: RemoveConnectAbilityInfo003
+ * @tc.desc: remove connect ability info and notify the app on the dedicated runner.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, RemoveConnectAbilityInfo003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedSchedConnectTest RemoveConnectAbilityInfo003 start" << std::endl;
+    OHOS::AAFwk::Want want;
+    want.SetElementName("", "ohos.demo.bundleName", "abilityName");
+    auto& connectionMap = DistributedSchedService::GetInstance().distributedConnectAbilityMap_;
+    auto& distributedLock = DistributedSchedService::GetInstance().distributedLock_;
+
+    sptr<CountingAbilityConnectCallbackTest> connect(new CountingAbilityConnectCallbackTest());
+    AddSession(connect, "123_local_device_id", "123_remote_device_id", want);
+    auto runner = AppExecFwk::EventRunner::Create("DmsAppNotifyUT2");
+    DistributedSchedService::GetInstance().appNotifyHandler_ =
+        std::make_shared<AppExecFwk::EventHandler>(runner);
+    EXPECT_NO_FATAL_FAILURE(
+        DistributedSchedService::GetInstance().RemoveConnectAbilityInfo("123_remote_device_id"));
+    {
+        // connection info is cleaned up synchronously before the notification
+        std::lock_guard<std::mutex> autoLock(distributedLock);
+        EXPECT_EQ(connectionMap.find(connect), connectionMap.end());
+    }
+    // notification is delivered asynchronously on the dedicated runner
+    EXPECT_TRUE(WaitForDisconnectCount(connect, 1));
+    DistributedSchedService::GetInstance().appNotifyHandler_ = nullptr;
+    DTEST_LOG << "DistributedSchedConnectTest RemoveConnectAbilityInfo003 end" << std::endl;
 }
 
 /**

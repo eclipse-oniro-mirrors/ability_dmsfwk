@@ -293,7 +293,10 @@ private:
     bool CheckDeviceId(const std::string& localDeviceId, const std::string& remoteDeviceId);
     bool CheckDeviceIdFromRemote(const std::string& localDeviceId,
         const std::string& destinationDeviceId, const std::string& sourceDeviceId);
-    void NotifyDeviceOfflineToAppLocked(const sptr<IRemoteObject>& connect, const ConnectAbilitySession& session);
+    void PostNotifyDeviceOfflineToApp(const sptr<IRemoteObject>& connect,
+        const std::list<AppExecFwk::ElementName>& elementsList);
+    void NotifyDeviceOfflineToApp(const sptr<IRemoteObject>& connect,
+        const std::list<AppExecFwk::ElementName>& elementsList);
     int32_t NotifyApp(const sptr<IRemoteObject>& connect, const AppExecFwk::ElementName& element, int32_t errCode);
     void NotifyProcessDiedAll(const std::list<ProcessDiedNotifyInfo>& notifyList);
     void NotifyProcessDied(const std::string& remoteDeviceId, const CallerInfo& callerInfo,
@@ -405,6 +408,7 @@ private:
     std::shared_ptr<IIntentPlugin> intentPlugin_;
     std::mutex intentLoadMutex_;
     std::shared_ptr<AppExecFwk::EventHandler> componentChangeHandler_;
+    std::shared_ptr<AppExecFwk::EventHandler> appNotifyHandler_;
     std::mutex callerLock_;
     std::map<sptr<IRemoteObject>, std::list<ConnectAbilitySession>> callerMap_;
     sptr<IRemoteObject::DeathRecipient> callerDeathRecipientForLocalDevice_;
