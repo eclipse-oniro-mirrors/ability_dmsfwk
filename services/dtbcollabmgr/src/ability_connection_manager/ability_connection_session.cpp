@@ -781,6 +781,12 @@ int32_t AbilityConnectionSession::SetSurfaceId(const std::string& surfaceId,
     const SurfaceParams& param)
 {
     HILOGI("called.");
+    /*
+     * Hold streamMutex_ during the whole configuration. DestroyStream nulls
+     * recvEngine_ under streamMutex_, without this lock the null check above
+     * races with it and the engine calls below dereference a null engine.
+     */
+    std::unique_lock<std::shared_mutex> streamLock(streamMutex_);
     if (recvEngine_ == nullptr) {
         HILOGE("recvEngine_ Uninitialized.");
         return INVALID_PARAMETERS_ERR;
