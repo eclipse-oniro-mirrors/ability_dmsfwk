@@ -225,5 +225,180 @@ HWTEST_F(DmsHiTraceChainTest, testUniquePtrManaged_001, TestSize.Level3)
     });
     DTEST_LOG << "DmsHiTraceChainTest testUniquePtrManaged_001 end" << std::endl;
 }
+
+/**
+ * @tc.name: testConstructor_SingleChar_001
+ * @tc.desc: constructing DmsHiTraceChain with a single character name starts a valid chain
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testConstructor_SingleChar_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_SingleChar_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        DmsHiTraceChain chain("A");
+        EXPECT_TRUE(chain.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_SingleChar_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testConstructor_SpecialChars_001
+ * @tc.desc: constructing DmsHiTraceChain with special characters does not crash
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testConstructor_SpecialChars_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_SpecialChars_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        DmsHiTraceChain chain("test@#$%^&*()");
+        EXPECT_TRUE(chain.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_SpecialChars_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testConstructor_WhitespaceName_001
+ * @tc.desc: constructing DmsHiTraceChain with whitespace name does not crash
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testConstructor_WhitespaceName_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_WhitespaceName_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        DmsHiTraceChain chain("   ");
+        EXPECT_TRUE(chain.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_WhitespaceName_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testConstructor_UnicodeName_001
+ * @tc.desc: constructing DmsHiTraceChain with unicode characters does not crash
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testConstructor_UnicodeName_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_UnicodeName_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        DmsHiTraceChain chain("test_unicode_中文");
+        EXPECT_TRUE(chain.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_UnicodeName_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testRepeatedName_001
+ * @tc.desc: constructing DmsHiTraceChain with same name repeatedly does not crash
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testRepeatedName_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testRepeatedName_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        for (int i = 0; i < 5; i++) {
+            DmsHiTraceChain chain(NORMAL_NAME);
+            EXPECT_TRUE(chain.hiTraceId.IsValid());
+        }
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testRepeatedName_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testConstructor_NumbersOnly_001
+ * @tc.desc: constructing DmsHiTraceChain with numbers only does not crash
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testConstructor_NumbersOnly_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_NumbersOnly_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        DmsHiTraceChain chain("1234567890");
+        EXPECT_TRUE(chain.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_NumbersOnly_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testScope_Exit_001
+ * @tc.desc: chain is ended when scope exits, new chain after scope gets valid id
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testScope_Exit_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testScope_Exit_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        {
+            DmsHiTraceChain chain("scope_chain");
+            EXPECT_TRUE(chain.hiTraceId.IsValid());
+        }
+        DmsHiTraceChain chain2("after_scope");
+        EXPECT_TRUE(chain2.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testScope_Exit_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testChainId_NotZero_001
+ * @tc.desc: valid chain has non-zero chain id
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testChainId_NotZero_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testChainId_NotZero_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        DmsHiTraceChain chain("valid_chain_test");
+        EXPECT_TRUE(chain.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testChainId_NotZero_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testConstructor_EmptyAfterNormal_001
+ * @tc.desc: constructing empty chain after normal chain scope exits gets valid id
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testConstructor_EmptyAfterNormal_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_EmptyAfterNormal_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        {
+            DmsHiTraceChain chain("normal_first");
+            EXPECT_TRUE(chain.hiTraceId.IsValid());
+        }
+        DmsHiTraceChain emptyChain(EMPTY_NAME);
+        EXPECT_TRUE(emptyChain.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testConstructor_EmptyAfterNormal_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testDestructor_AfterNested_001
+ * @tc.desc: destructor after nested construction does not crash
+ * @tc.type: FUNC
+ * @tc.require: I621C1
+ */
+HWTEST_F(DmsHiTraceChainTest, testDestructor_AfterNested_001, TestSize.Level3)
+{
+    DTEST_LOG << "DmsHiTraceChainTest testDestructor_AfterNested_001 begin" << std::endl;
+    EXPECT_NO_FATAL_FAILURE({
+        DmsHiTraceChain outer("outer_nested");
+        EXPECT_TRUE(outer.hiTraceId.IsValid());
+        {
+            DmsHiTraceChain inner("inner_nested");
+            EXPECT_FALSE(inner.hiTraceId.IsValid());
+        }
+        EXPECT_TRUE(outer.hiTraceId.IsValid());
+    });
+    DTEST_LOG << "DmsHiTraceChainTest testDestructor_AfterNested_001 end" << std::endl;
+}
 } // namespace DistributedSchedule
 } // namespace OHOS

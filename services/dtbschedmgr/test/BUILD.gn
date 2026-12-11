@@ -1109,6 +1109,7 @@ ohos_unittest("dmsbasetest") {
     "unittest/dfx/distributed_sched_dumper_test.cpp",
     "unittest/dfx/distributed_ue_test.cpp",
     "unittest/dfx/dms_continue_time_dumper_test.cpp",
+    "unittest/dfx/dms_hianalytics_report_test.cpp",
     "unittest/dfx/dms_hisysevent_report_test.cpp",
     "unittest/dfx/dms_hitrace_chain_test.cpp",
     "unittest/mock/dnetwork_adapter_mock.cpp",
