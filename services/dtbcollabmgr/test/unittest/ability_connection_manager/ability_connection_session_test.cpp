@@ -27,6 +27,7 @@
 #include "message_data_header.h"
 #include "pixel_map.h"
 
+#include <atomic>
 #include <chrono>
 #include <future>
 
@@ -46,6 +47,22 @@ namespace {
     const int32_t STRESS_CHANNEL_ID_BASE = 200;
     const int32_t STREAM_SESSION_ID_BASE = 300;
     const int32_t STRESS_SETTLE_MS = 200;
+    const int32_t EXEUTE_CB_SESSION_ID = 7;
+    const int32_t WAIT_TASK_TIMEOUT_MS = 3000;
+    const int32_t WAIT_TASK_INTERVAL_MS = 10;
+
+    bool WaitMarkerDone(std::atomic<bool>& markerDone)
+    {
+        int32_t waited = 0;
+        while (waited < WAIT_TASK_TIMEOUT_MS) {
+            if (markerDone.load()) {
+                return true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(WAIT_TASK_INTERVAL_MS));
+            waited += WAIT_TASK_INTERVAL_MS;
+        }
+        return markerDone.load();
+    }
 }
 
 namespace OHOS {
@@ -1161,6 +1178,140 @@ HWTEST_F(AbilityConnectionSessionTest, ConnectStreamChannel_DetachThread_Smoke_T
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(STRESS_SETTLE_MS));
     DTEST_LOG << "AbilityConnectionSessionTest ConnectStreamChannel_DetachThread_Smoke_Test_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteConnectCallback_Test_001
+ * @tc.desc: a rejected duplicate connect on a connected session keeps the session
+ * @tc.type: FUNC
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteConnectCallback_Test_001, TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteConnectCallback_Test_001 begin" << std::endl;
+    PeerInfo peerInfo = {"", "bn", "mn", "an", "sid"};
+    PeerInfo localInfo = {"", "bn1", "mn1", "an1", "sid1"};
+    AbilityConnectionSessionInfo info{"test", localInfo, peerInfo};
+    ConnectOption options;
+    auto session = std::make_shared<AbilityConnectionSession>(EXEUTE_CB_SESSION_ID,
+        "serverSocketName", info, options);
+    ASSERT_NE(session, nullptr);
+    session->Init();
+    session->sessionStatus_ = SessionStatus::CONNECTED;
+    auto promisePtr = std::make_shared<std::promise<bool>>();
+    std::future<bool> fut = promisePtr->get_future();
+    session->connectCallback_ = [promisePtr](const ConnectResult& result) {
+        promisePtr->set_value(result.isConnected);
+    };
+    // the connect is rejected because the session is already connected
+    session->ExeuteConnectCallback(ConnectResult(false, ConnectErrorCode::CONNECTED_SESSION_EXISTS, ""));
+    EXPECT_EQ(fut.wait_for(std::chrono::seconds(FUTURE_WAIT_TIMEOUT_S)), std::future_status::ready);
+    EXPECT_FALSE(fut.get());
+    // post a FIFO marker to make sure the posted callback task is finished
+    std::atomic<bool> markerDone(false);
+    session->eventHandler_->PostTask([&markerDone]() { markerDone.store(true); });
+    EXPECT_TRUE(WaitMarkerDone(markerDone));
+    // the established session must survive the rejection
+    EXPECT_EQ(session->sessionStatus_, SessionStatus::CONNECTED);
+    session->UnInit();
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteConnectCallback_Test_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteConnectCallback_Test_002
+ * @tc.desc: a rejected duplicate connect on a connecting session keeps the session
+ * @tc.type: FUNC
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteConnectCallback_Test_002, TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteConnectCallback_Test_002 begin" << std::endl;
+    PeerInfo peerInfo = {"", "bn", "mn", "an", "sid"};
+    PeerInfo localInfo = {"", "bn1", "mn1", "an1", "sid1"};
+    AbilityConnectionSessionInfo info{"test", localInfo, peerInfo};
+    ConnectOption options;
+    auto session = std::make_shared<AbilityConnectionSession>(EXEUTE_CB_SESSION_ID,
+        "serverSocketName", info, options);
+    ASSERT_NE(session, nullptr);
+    session->Init();
+    session->sessionStatus_ = SessionStatus::CONNECTING;
+    auto promisePtr = std::make_shared<std::promise<bool>>();
+    std::future<bool> fut = promisePtr->get_future();
+    session->connectCallback_ = [promisePtr](const ConnectResult& result) {
+        promisePtr->set_value(result.isConnected);
+    };
+    // the connect is rejected because the session is already connecting
+    session->ExeuteConnectCallback(ConnectResult(false, ConnectErrorCode::CONNECTED_SESSION_EXISTS, ""));
+    EXPECT_EQ(fut.wait_for(std::chrono::seconds(FUTURE_WAIT_TIMEOUT_S)), std::future_status::ready);
+    EXPECT_FALSE(fut.get());
+    std::atomic<bool> markerDone(false);
+    session->eventHandler_->PostTask([&markerDone]() { markerDone.store(true); });
+    EXPECT_TRUE(WaitMarkerDone(markerDone));
+    // the connecting session of the first connect attempt must survive the rejection
+    EXPECT_EQ(session->sessionStatus_, SessionStatus::CONNECTING);
+    session->UnInit();
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteConnectCallback_Test_002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteConnectCallback_Test_003
+ * @tc.desc: a real connect failure releases the session
+ * @tc.type: FUNC
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteConnectCallback_Test_003, TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteConnectCallback_Test_003 begin" << std::endl;
+    PeerInfo peerInfo = {"", "bn", "mn", "an", "sid"};
+    PeerInfo localInfo = {"", "bn1", "mn1", "an1", "sid1"};
+    AbilityConnectionSessionInfo info{"test", localInfo, peerInfo};
+    ConnectOption options;
+    auto session = std::make_shared<AbilityConnectionSession>(EXEUTE_CB_SESSION_ID,
+        "serverSocketName", info, options);
+    ASSERT_NE(session, nullptr);
+    session->Init();
+    session->sessionStatus_ = SessionStatus::CONNECTED;
+    auto promisePtr = std::make_shared<std::promise<bool>>();
+    std::future<bool> fut = promisePtr->get_future();
+    session->connectCallback_ = [promisePtr](const ConnectResult& result) {
+        promisePtr->set_value(result.isConnected);
+    };
+    // a real failure of the owning connect attempt still releases the session
+    session->ExeuteConnectCallback(ConnectResult(false, ConnectErrorCode::SYSTEM_INTERNAL_ERROR, ""));
+    EXPECT_EQ(fut.wait_for(std::chrono::seconds(FUTURE_WAIT_TIMEOUT_S)), std::future_status::ready);
+    EXPECT_FALSE(fut.get());
+    std::atomic<bool> markerDone(false);
+    session->eventHandler_->PostTask([&markerDone]() { markerDone.store(true); });
+    EXPECT_TRUE(WaitMarkerDone(markerDone));
+    EXPECT_EQ(session->sessionStatus_, SessionStatus::UNCONNECTED);
+    session->UnInit();
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteConnectCallback_Test_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteConnectCallback_Test_004
+ * @tc.desc: a null connect callback returns early without releasing the session
+ * @tc.type: FUNC
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteConnectCallback_Test_004, TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteConnectCallback_Test_004 begin" << std::endl;
+    PeerInfo peerInfo = {"", "bn", "mn", "an", "sid"};
+    PeerInfo localInfo = {"", "bn1", "mn1", "an1", "sid1"};
+    AbilityConnectionSessionInfo info{"test", localInfo, peerInfo};
+    ConnectOption options;
+    auto session = std::make_shared<AbilityConnectionSession>(EXEUTE_CB_SESSION_ID,
+        "serverSocketName", info, options);
+    ASSERT_NE(session, nullptr);
+    session->Init();
+    session->sessionStatus_ = SessionStatus::CONNECTED;
+    session->connectCallback_ = nullptr;
+    EXPECT_NO_FATAL_FAILURE(session->ExeuteConnectCallback(
+        ConnectResult(false, ConnectErrorCode::SYSTEM_INTERNAL_ERROR, "")));
+    std::atomic<bool> markerDone(false);
+    session->eventHandler_->PostTask([&markerDone]() { markerDone.store(true); });
+    EXPECT_TRUE(WaitMarkerDone(markerDone));
+    // the early return happens before the release
+    EXPECT_EQ(session->sessionStatus_, SessionStatus::CONNECTED);
+    session->UnInit();
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteConnectCallback_Test_004 end" << std::endl;
 }
 }
 }

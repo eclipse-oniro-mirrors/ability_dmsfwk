@@ -1758,7 +1758,13 @@ void AbilityConnectionSession::ExeuteConnectCallback(const ConnectResult& result
         auto callback = std::move(connectCallback_);
         connectCallback_ = nullptr;
         callback(result);
-        if (!result.isConnected) {
+        /*
+         * A rejected duplicate connect(the session already exists or is
+         * connecting) does not own the session, the established session
+         * must be kept. Only release the session for a real failure of
+         * the owning connect attempt.
+         */
+        if (!result.isConnected && result.errorCode != ConnectErrorCode::CONNECTED_SESSION_EXISTS) {
             Release();
         }
         HILOGI("exeuteConnectCallback end");
