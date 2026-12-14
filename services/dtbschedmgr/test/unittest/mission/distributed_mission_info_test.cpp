@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Huawei Device Co., Ltd.
+ * Copyright (c) 2022-2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -486,6 +486,560 @@ HWTEST_F(DistributedMissionInfoTest, testToString002, TestSize.Level3)
         std::move(updateEntries), std::move(deleteEntries), TEST_DEVICE_ID, false);
     distributedDataChangeListener.OnChange(changeNotification);
     DTEST_LOG << "DistributedMissionInfoTest testToString002 end" << std::endl;
+}
+namespace {
+constexpr int32_t TEST_MISSION_ID = 100;
+constexpr int32_t TEST_RUNNING_STATE = 1;
+constexpr int32_t TEST_USER_ID = 100;
+constexpr int32_t TEST_STACK_ID = 1;
+constexpr int32_t TEST_WINDOW_MODE = 1;
+constexpr int32_t TEST_BOUNDS_LEFT = 0;
+constexpr int32_t TEST_BOUNDS_TOP = 0;
+constexpr int32_t TEST_BOUNDS_RIGHT = 100;
+constexpr int32_t TEST_BOUNDS_BOTTOM = 200;
+constexpr int64_t TEST_ACTIVE_TIME = 1234567890;
+constexpr int32_t TEST_DISPLAY_ID = 1;
+constexpr int32_t TEST_MISSION_SIZE = 100;
+constexpr int32_t TEST_CONTINUABLE = 1;
+constexpr int32_t TEST_WINDOW_TYPE = 1;
+constexpr int32_t TEST_MISSION_TYPE = 1;
+constexpr int32_t TEST_WINDOW_TYPE_MODE = 1;
+constexpr int32_t TEST_VALUE_OBJECT = 1;
+constexpr int32_t TEST_VALUE_NULL = -1;
+constexpr size_t TEST_MAX_COMBINED_IDS = 20;
+constexpr size_t TEST_COMBINED_ID_COUNT = 3;
+const std::string TEST_LABEL = "testLabel";
+const std::string TEST_ICON_PATH = "/data/test/icon.png";
+const std::string TEST_BUNDLE_NAME = "com.example.test";
+const std::string TEST_ABILITY_NAME = "TestAbility";
+const std::string TEST_MODULE_NAME = "testModule";
+
+DstbMissionInfo CreateFullDstbMissionInfo()
+{
+    DstbMissionInfo info;
+    info.id = TEST_MISSION_ID;
+    info.runingState = TEST_RUNNING_STATE;
+    info.userId = TEST_USER_ID;
+    info.missionStackId = TEST_STACK_ID;
+    info.combinedMissionIds = { TEST_MISSION_ID, TEST_MISSION_ID + 1, TEST_MISSION_ID + 2 };
+    info.windowMode = TEST_WINDOW_MODE;
+    info.boundsLeft = TEST_BOUNDS_LEFT;
+    info.boundsTop = TEST_BOUNDS_TOP;
+    info.boundsRight = TEST_BOUNDS_RIGHT;
+    info.boundsBottom = TEST_BOUNDS_BOTTOM;
+    info.baseWant = std::make_shared<AAFwk::Want>();
+    info.baseWant->SetElementName("", TEST_BUNDLE_NAME, TEST_ABILITY_NAME, TEST_MODULE_NAME);
+    info.topAbility = std::make_shared<AppExecFwk::ElementName>("", TEST_BUNDLE_NAME, TEST_ABILITY_NAME);
+    info.baseAbility = std::make_shared<AppExecFwk::ElementName>("", TEST_BUNDLE_NAME, TEST_ABILITY_NAME);
+    info.reservedAbility = std::make_shared<AppExecFwk::ElementName>("", TEST_BUNDLE_NAME, TEST_ABILITY_NAME);
+    info.lastMissionActiveTime = TEST_ACTIVE_TIME;
+    info.displayId = TEST_DISPLAY_ID;
+    info.label = TEST_LABEL;
+    info.size = TEST_MISSION_SIZE;
+    info.iconPath = TEST_ICON_PATH;
+    info.continuable = TEST_CONTINUABLE;
+    info.windowType = TEST_WINDOW_TYPE;
+    info.lockedState = true;
+    info.missionType = TEST_MISSION_TYPE;
+    info.windowTypeMode = TEST_WINDOW_TYPE_MODE;
+    return info;
+}
+} // namespace
+
+/**
+ * @tc.name: testRoundTrip001
+ * @tc.desc: test marshalling and ReadFromParcel with all fields filled
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip001, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip001 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo = CreateFullDstbMissionInfo();
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    EXPECT_EQ(readInfo.id, TEST_MISSION_ID);
+    EXPECT_EQ(readInfo.runingState, TEST_RUNNING_STATE);
+    EXPECT_EQ(readInfo.userId, TEST_USER_ID);
+    EXPECT_EQ(readInfo.missionStackId, TEST_STACK_ID);
+    ASSERT_EQ(readInfo.combinedMissionIds.size(), TEST_COMBINED_ID_COUNT);
+    EXPECT_EQ(readInfo.combinedMissionIds[0], TEST_MISSION_ID);
+    EXPECT_EQ(readInfo.windowMode, TEST_WINDOW_MODE);
+    EXPECT_EQ(readInfo.boundsRight, TEST_BOUNDS_RIGHT);
+    EXPECT_EQ(readInfo.boundsBottom, TEST_BOUNDS_BOTTOM);
+    EXPECT_EQ(readInfo.lastMissionActiveTime, TEST_ACTIVE_TIME);
+    EXPECT_EQ(readInfo.displayId, TEST_DISPLAY_ID);
+    EXPECT_EQ(readInfo.label, TEST_LABEL);
+    EXPECT_EQ(readInfo.size, TEST_MISSION_SIZE);
+    EXPECT_EQ(readInfo.iconPath, TEST_ICON_PATH);
+    EXPECT_EQ(readInfo.continuable, TEST_CONTINUABLE);
+    EXPECT_EQ(readInfo.windowType, TEST_WINDOW_TYPE);
+    EXPECT_TRUE(readInfo.lockedState);
+    EXPECT_EQ(readInfo.missionType, TEST_MISSION_TYPE);
+    EXPECT_EQ(readInfo.windowTypeMode, TEST_WINDOW_TYPE_MODE);
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip001 end" << std::endl;
+}
+
+/**
+ * @tc.name: testRoundTrip002
+ * @tc.desc: test marshalling and Unmarshalling keeps the shared ability objects
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip002 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo = CreateFullDstbMissionInfo();
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo* readInfo = DstbMissionInfo::Unmarshalling(parcel);
+    ASSERT_TRUE(readInfo != nullptr);
+    EXPECT_TRUE(readInfo->baseWant != nullptr);
+    if (readInfo->baseWant != nullptr) {
+        EXPECT_EQ(readInfo->baseWant->GetElement().GetBundleName(), TEST_BUNDLE_NAME);
+    }
+    EXPECT_TRUE(readInfo->topAbility != nullptr);
+    if (readInfo->topAbility != nullptr) {
+        EXPECT_EQ(readInfo->topAbility->GetBundleName(), TEST_BUNDLE_NAME);
+        EXPECT_EQ(readInfo->topAbility->GetAbilityName(), TEST_ABILITY_NAME);
+    }
+    EXPECT_TRUE(readInfo->baseAbility != nullptr);
+    EXPECT_TRUE(readInfo->reservedAbility != nullptr);
+    delete readInfo;
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip002 end" << std::endl;
+}
+
+/**
+ * @tc.name: testRoundTrip003
+ * @tc.desc: test marshalling and ReadFromParcel keeps the default values
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip003 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    readInfo.id = TEST_MISSION_ID;
+    readInfo.missionStackId = TEST_STACK_ID;
+    readInfo.lockedState = true;
+    readInfo.baseWant = std::make_shared<AAFwk::Want>();
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    EXPECT_EQ(readInfo.id, -1);
+    EXPECT_EQ(readInfo.missionStackId, -1);
+    EXPECT_TRUE(readInfo.combinedMissionIds.empty());
+    EXPECT_TRUE(readInfo.baseWant == nullptr);
+    EXPECT_FALSE(readInfo.lockedState);
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip003 end" << std::endl;
+}
+
+/**
+ * @tc.name: testRoundTrip004
+ * @tc.desc: test marshalling and ReadFromParcel with only baseWant filled
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip004, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip004 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    dstbMissionInfo.baseWant = std::make_shared<AAFwk::Want>();
+    dstbMissionInfo.baseWant->SetElementName("", TEST_BUNDLE_NAME, TEST_ABILITY_NAME, TEST_MODULE_NAME);
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    EXPECT_TRUE(readInfo.baseWant != nullptr);
+    EXPECT_TRUE(readInfo.topAbility == nullptr);
+    EXPECT_TRUE(readInfo.baseAbility == nullptr);
+    EXPECT_TRUE(readInfo.reservedAbility == nullptr);
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip004 end" << std::endl;
+}
+
+/**
+ * @tc.name: testRoundTrip005
+ * @tc.desc: test marshalling and ReadFromParcel with the maximum combined mission ids
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip005, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip005 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    for (size_t index = 0; index < TEST_MAX_COMBINED_IDS; ++index) {
+        dstbMissionInfo.combinedMissionIds.emplace_back(static_cast<int32_t>(index));
+    }
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    ASSERT_EQ(readInfo.combinedMissionIds.size(), TEST_MAX_COMBINED_IDS);
+    EXPECT_EQ(readInfo.combinedMissionIds.front(), 0);
+    EXPECT_EQ(readInfo.combinedMissionIds.back(), static_cast<int32_t>(TEST_MAX_COMBINED_IDS - 1));
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip005 end" << std::endl;
+}
+
+/**
+ * @tc.name: testRoundTrip006
+ * @tc.desc: test marshalling and ReadFromParcel with negative values
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip006, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip006 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    dstbMissionInfo.id = TEST_INVALID_VALUE;
+    dstbMissionInfo.boundsLeft = TEST_INVALID_VALUE;
+    dstbMissionInfo.lastMissionActiveTime = TEST_INVALID_VALUE;
+    dstbMissionInfo.displayId = TEST_INVALID_VALUE;
+    dstbMissionInfo.size = TEST_INVALID_VALUE;
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    EXPECT_EQ(readInfo.id, TEST_INVALID_VALUE);
+    EXPECT_EQ(readInfo.boundsLeft, TEST_INVALID_VALUE);
+    EXPECT_EQ(readInfo.lastMissionActiveTime, TEST_INVALID_VALUE);
+    EXPECT_EQ(readInfo.displayId, TEST_INVALID_VALUE);
+    EXPECT_EQ(readInfo.size, TEST_INVALID_VALUE);
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip006 end" << std::endl;
+}
+
+/**
+ * @tc.name: testToString003
+ * @tc.desc: test ToString contains the filled fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testToString003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testToString003 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo = CreateFullDstbMissionInfo();
+    std::string str = dstbMissionInfo.ToString();
+    EXPECT_NE(str.find(TEST_LABEL), std::string::npos);
+    EXPECT_NE(str.find(TEST_BUNDLE_NAME), std::string::npos);
+    EXPECT_NE(str.find("baseWant: " + TEST_BUNDLE_NAME), std::string::npos);
+    EXPECT_NE(str.find("lockedState: true"), std::string::npos);
+    DTEST_LOG << "DistributedMissionInfoTest testToString003 end" << std::endl;
+}
+
+/**
+ * @tc.name: testToString004
+ * @tc.desc: test ToString prints nullptr for the empty ability members
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testToString004, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testToString004 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    std::string str = dstbMissionInfo.ToString();
+    EXPECT_NE(str.find("baseWant: nullptr"), std::string::npos);
+    EXPECT_NE(str.find("topAbility: nullptr"), std::string::npos);
+    EXPECT_NE(str.find("baseAbility: nullptr"), std::string::npos);
+    EXPECT_NE(str.find("reservedAbility: nullptr"), std::string::npos);
+    EXPECT_NE(str.find("lockedState: false"), std::string::npos);
+    DTEST_LOG << "DistributedMissionInfoTest testToString004 end" << std::endl;
+}
+
+/**
+ * @tc.name: testToString005
+ * @tc.desc: test ToString prints the numeric fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testToString005, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testToString005 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    dstbMissionInfo.id = TEST_MISSION_ID;
+    dstbMissionInfo.continuable = TEST_CONTINUABLE;
+    dstbMissionInfo.windowType = TEST_WINDOW_TYPE;
+    std::string str = dstbMissionInfo.ToString();
+    EXPECT_NE(str.find("id: " + std::to_string(TEST_MISSION_ID)), std::string::npos);
+    EXPECT_NE(str.find("continuable: " + std::to_string(TEST_CONTINUABLE)), std::string::npos);
+    EXPECT_NE(str.find("windowType: " + std::to_string(TEST_WINDOW_TYPE)), std::string::npos);
+    DTEST_LOG << "DistributedMissionInfoTest testToString005 end" << std::endl;
+}
+
+/**
+ * @tc.name: testWriteDstbMissionInfosToParcel003
+ * @tc.desc: test WriteDstbMissionInfosToParcel writes the null flag for an empty vector
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testWriteDstbMissionInfosToParcel003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testWriteDstbMissionInfosToParcel003 start" << std::endl;
+    std::vector<DstbMissionInfo> missionInfos;
+    Parcel parcel;
+    ASSERT_TRUE(DstbMissionInfo::WriteDstbMissionInfosToParcel(parcel, missionInfos));
+    EXPECT_EQ(parcel.ReadInt32(), TEST_VALUE_NULL);
+    DTEST_LOG << "DistributedMissionInfoTest testWriteDstbMissionInfosToParcel003 end" << std::endl;
+}
+
+/**
+ * @tc.name: testWriteDstbMissionInfosToParcel004
+ * @tc.desc: test WriteDstbMissionInfosToParcel writes the object flag and the size
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testWriteDstbMissionInfosToParcel004, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testWriteDstbMissionInfosToParcel004 start" << std::endl;
+    std::vector<DstbMissionInfo> missionInfos = { CreateFullDstbMissionInfo() };
+    Parcel parcel;
+    ASSERT_TRUE(DstbMissionInfo::WriteDstbMissionInfosToParcel(parcel, missionInfos));
+    EXPECT_EQ(parcel.ReadInt32(), TEST_VALUE_OBJECT);
+    EXPECT_EQ(parcel.ReadInt32(), 1);
+    DTEST_LOG << "DistributedMissionInfoTest testWriteDstbMissionInfosToParcel004 end" << std::endl;
+}
+
+/**
+ * @tc.name: testWriteDstbMissionInfosToParcel005
+ * @tc.desc: test WriteDstbMissionInfosToParcel writes two missions
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testWriteDstbMissionInfosToParcel005, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testWriteDstbMissionInfosToParcel005 start" << std::endl;
+    std::vector<DstbMissionInfo> missionInfos = { CreateFullDstbMissionInfo(), DstbMissionInfo() };
+    Parcel parcel;
+    ASSERT_TRUE(DstbMissionInfo::WriteDstbMissionInfosToParcel(parcel, missionInfos));
+    EXPECT_EQ(parcel.ReadInt32(), TEST_VALUE_OBJECT);
+    EXPECT_EQ(parcel.ReadInt32(), 2);
+    DTEST_LOG << "DistributedMissionInfoTest testWriteDstbMissionInfosToParcel005 end" << std::endl;
+}
+
+/**
+ * @tc.name: testReadDstbMissionInfosFromParcel008
+ * @tc.desc: test ReadDstbMissionInfosFromParcel keeps the output vector when the flag is null
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testReadDstbMissionInfosFromParcel008, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel008 start" << std::endl;
+    Parcel parcel;
+    parcel.WriteInt32(TEST_VALUE_NULL);
+    std::vector<DstbMissionInfo> missionInfos = { DstbMissionInfo() };
+    ASSERT_TRUE(DstbMissionInfo::ReadDstbMissionInfosFromParcel(parcel, missionInfos));
+    EXPECT_EQ(missionInfos.size(), 1u);
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel008 end" << std::endl;
+}
+
+/**
+ * @tc.name: testReadDstbMissionInfosFromParcel009
+ * @tc.desc: test ReadDstbMissionInfosFromParcel with two missions
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testReadDstbMissionInfosFromParcel009, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel009 start" << std::endl;
+    std::vector<DstbMissionInfo> missionInfos = { CreateFullDstbMissionInfo(), CreateFullDstbMissionInfo() };
+    Parcel parcel;
+    ASSERT_TRUE(DstbMissionInfo::WriteDstbMissionInfosToParcel(parcel, missionInfos));
+    std::vector<DstbMissionInfo> readInfos;
+    ASSERT_TRUE(DstbMissionInfo::ReadDstbMissionInfosFromParcel(parcel, readInfos));
+    ASSERT_EQ(readInfos.size(), 2u);
+    EXPECT_EQ(readInfos[0].id, TEST_MISSION_ID);
+    EXPECT_EQ(readInfos[1].label, TEST_LABEL);
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel009 end" << std::endl;
+}
+
+/**
+ * @tc.name: testReadDstbMissionInfosFromParcel010
+ * @tc.desc: test ReadDstbMissionInfosFromParcel with a negative size
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testReadDstbMissionInfosFromParcel010, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel010 start" << std::endl;
+    Parcel parcel;
+    parcel.WriteInt32(TEST_VALUE_OBJECT);
+    parcel.WriteInt32(TEST_INVALID_VALUE);
+    std::vector<DstbMissionInfo> missionInfos;
+    EXPECT_FALSE(DstbMissionInfo::ReadDstbMissionInfosFromParcel(parcel, missionInfos));
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel010 end" << std::endl;
+}
+
+/**
+ * @tc.name: testReadDstbMissionInfosFromParcel011
+ * @tc.desc: test ReadDstbMissionInfosFromParcel with a size over the maximum
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testReadDstbMissionInfosFromParcel011, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel011 start" << std::endl;
+    Parcel parcel;
+    parcel.WriteInt32(TEST_VALUE_OBJECT);
+    parcel.WriteInt32(Constants::Mission::GET_MAX_MISSIONS + 1);
+    std::vector<DstbMissionInfo> missionInfos;
+    EXPECT_FALSE(DstbMissionInfo::ReadDstbMissionInfosFromParcel(parcel, missionInfos));
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel011 end" << std::endl;
+}
+
+/**
+ * @tc.name: testReadDstbMissionInfosFromParcel012
+ * @tc.desc: test ReadDstbMissionInfosFromParcel with a missing mission payload
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testReadDstbMissionInfosFromParcel012, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel012 start" << std::endl;
+    Parcel parcel;
+    parcel.WriteInt32(TEST_VALUE_OBJECT);
+    parcel.WriteInt32(1);
+    std::vector<DstbMissionInfo> missionInfos;
+    EXPECT_FALSE(DstbMissionInfo::ReadDstbMissionInfosFromParcel(parcel, missionInfos));
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel012 end" << std::endl;
+}
+
+/**
+ * @tc.name: testReadDstbMissionInfosFromParcel013
+ * @tc.desc: test ReadDstbMissionInfosFromParcel with an empty mission list
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testReadDstbMissionInfosFromParcel013, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel013 start" << std::endl;
+    Parcel parcel;
+    parcel.WriteInt32(TEST_VALUE_OBJECT);
+    parcel.WriteInt32(0);
+    std::vector<DstbMissionInfo> missionInfos = { DstbMissionInfo() };
+    ASSERT_TRUE(DstbMissionInfo::ReadDstbMissionInfosFromParcel(parcel, missionInfos));
+    EXPECT_TRUE(missionInfos.empty());
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel013 end" << std::endl;
+}
+/**
+ * @tc.name: testRoundTrip007
+ * @tc.desc: test marshalling and ReadFromParcel with only topAbility filled
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip007, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip007 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    dstbMissionInfo.topAbility = std::make_shared<AppExecFwk::ElementName>("", TEST_BUNDLE_NAME, TEST_ABILITY_NAME);
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    EXPECT_TRUE(readInfo.baseWant == nullptr);
+    EXPECT_TRUE(readInfo.topAbility != nullptr);
+    EXPECT_TRUE(readInfo.baseAbility == nullptr);
+    EXPECT_TRUE(readInfo.reservedAbility == nullptr);
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip007 end" << std::endl;
+}
+
+/**
+ * @tc.name: testRoundTrip008
+ * @tc.desc: test marshalling and ReadFromParcel with a single combined mission id
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip008, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip008 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    dstbMissionInfo.combinedMissionIds = { TEST_MISSION_ID };
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    ASSERT_EQ(readInfo.combinedMissionIds.size(), 1u);
+    EXPECT_EQ(readInfo.combinedMissionIds[0], TEST_MISSION_ID);
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip008 end" << std::endl;
+}
+
+/**
+ * @tc.name: testToString006
+ * @tc.desc: test ToString prints the empty label and icon path
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testToString006, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testToString006 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    std::string str = dstbMissionInfo.ToString();
+    EXPECT_NE(str.find("label:  size: "), std::string::npos);
+    EXPECT_NE(str.find("iconPath:  continuable: "), std::string::npos);
+    DTEST_LOG << "DistributedMissionInfoTest testToString006 end" << std::endl;
+}
+
+/**
+ * @tc.name: testReadDstbMissionInfosFromParcel014
+ * @tc.desc: test the round trip of a single dstb mission info in a vector
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testReadDstbMissionInfosFromParcel014, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel014 start" << std::endl;
+    std::vector<DstbMissionInfo> missionInfos = { CreateFullDstbMissionInfo() };
+    Parcel parcel;
+    ASSERT_TRUE(DstbMissionInfo::WriteDstbMissionInfosToParcel(parcel, missionInfos));
+    std::vector<DstbMissionInfo> readInfos;
+    ASSERT_TRUE(DstbMissionInfo::ReadDstbMissionInfosFromParcel(parcel, readInfos));
+    ASSERT_EQ(readInfos.size(), 1u);
+    EXPECT_EQ(readInfos[0].id, TEST_MISSION_ID);
+    EXPECT_EQ(readInfos[0].label, TEST_LABEL);
+    EXPECT_EQ(readInfos[0].combinedMissionIds.size(), TEST_COMBINED_ID_COUNT);
+    DTEST_LOG << "DistributedMissionInfoTest testReadDstbMissionInfosFromParcel014 end" << std::endl;
+}
+/**
+ * @tc.name: testRoundTrip009
+ * @tc.desc: test marshalling and ReadFromParcel keeps the window and mission fields
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip009, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip009 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    dstbMissionInfo.windowMode = TEST_WINDOW_MODE;
+    dstbMissionInfo.windowType = TEST_WINDOW_TYPE;
+    dstbMissionInfo.windowTypeMode = TEST_WINDOW_TYPE_MODE;
+    dstbMissionInfo.missionType = TEST_MISSION_TYPE;
+    dstbMissionInfo.continuable = TEST_CONTINUABLE;
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    EXPECT_EQ(readInfo.windowMode, TEST_WINDOW_MODE);
+    EXPECT_EQ(readInfo.windowType, TEST_WINDOW_TYPE);
+    EXPECT_EQ(readInfo.windowTypeMode, TEST_WINDOW_TYPE_MODE);
+    EXPECT_EQ(readInfo.missionType, TEST_MISSION_TYPE);
+    EXPECT_EQ(readInfo.continuable, TEST_CONTINUABLE);
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip009 end" << std::endl;
+}
+/**
+ * @tc.name: testRoundTrip010
+ * @tc.desc: test marshalling and ReadFromParcel keeps the negative bounds
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testRoundTrip010, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip010 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo;
+    dstbMissionInfo.boundsLeft = TEST_INVALID_VALUE;
+    dstbMissionInfo.boundsTop = TEST_INVALID_VALUE;
+    dstbMissionInfo.boundsRight = TEST_INVALID_VALUE;
+    dstbMissionInfo.boundsBottom = TEST_INVALID_VALUE;
+    Parcel parcel;
+    ASSERT_TRUE(dstbMissionInfo.Marshalling(parcel));
+    DstbMissionInfo readInfo;
+    ASSERT_TRUE(readInfo.ReadFromParcel(parcel));
+    EXPECT_EQ(readInfo.boundsLeft, TEST_INVALID_VALUE);
+    EXPECT_EQ(readInfo.boundsTop, TEST_INVALID_VALUE);
+    EXPECT_EQ(readInfo.boundsRight, TEST_INVALID_VALUE);
+    EXPECT_EQ(readInfo.boundsBottom, TEST_INVALID_VALUE);
+    DTEST_LOG << "DistributedMissionInfoTest testRoundTrip010 end" << std::endl;
+}
+
+/**
+ * @tc.name: testToString007
+ * @tc.desc: test ToString prints the reserved ability bundle name
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedMissionInfoTest, testToString007, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedMissionInfoTest testToString007 start" << std::endl;
+    DstbMissionInfo dstbMissionInfo = CreateFullDstbMissionInfo();
+    std::string str = dstbMissionInfo.ToString();
+    EXPECT_NE(str.find("reservedAbility: " + TEST_BUNDLE_NAME), std::string::npos);
+    EXPECT_NE(str.find("topAbility: " + TEST_BUNDLE_NAME), std::string::npos);
+    DTEST_LOG << "DistributedMissionInfoTest testToString007 end" << std::endl;
 }
 } // DistributedSchedule
 } // namespace OHOS
