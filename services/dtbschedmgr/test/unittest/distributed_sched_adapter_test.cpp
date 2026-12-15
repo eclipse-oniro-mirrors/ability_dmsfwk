@@ -311,7 +311,7 @@ HWTEST_F(DistributedSchedAdapterTest, ProcessCalleeDied_001, TestSize.Level3)
     ASSERT_NE(distributedSchedAdapter_, nullptr);
     const sptr<IRemoteObject> connect = nullptr;
     distributedSchedAdapter_->dmsAdapterHandler_ = nullptr;
-    distributedSchedAdapter_->ProcessCalleeDied(connect);
+    distributedSchedAdapter_->ProcessCalleeDied(connect, connect);
     EXPECT_EQ(distributedSchedAdapter_->dmsAdapterHandler_, nullptr);
     DTEST_LOG << "DistributedSchedAdapterTest ProcessCalleeDied_001 end" << std::endl;
 }
@@ -327,7 +327,7 @@ HWTEST_F(DistributedSchedAdapterTest, ProcessCalleeDied_002, TestSize.Level3)
     DTEST_LOG << "DistributedSchedAdapterTest ProcessCalleeDied_002 begin" << std::endl;
     ASSERT_NE(distributedSchedAdapter_, nullptr);
     const sptr<IRemoteObject> connect = nullptr;
-    distributedSchedAdapter_->ProcessCalleeDied(connect);
+    distributedSchedAdapter_->ProcessCalleeDied(connect, connect);
     EXPECT_NE(distributedSchedAdapter_->dmsAdapterHandler_, nullptr);
     DTEST_LOG << "DistributedSchedAdapterTest ProcessCalleeDied_002 end" << std::endl;
 }
@@ -343,7 +343,7 @@ HWTEST_F(DistributedSchedAdapterTest, ProcessCalleeDied_003, TestSize.Level3)
     DTEST_LOG << "DistributedSchedAdapterTest ProcessCalleeDied_003 begin" << std::endl;
     const sptr<IRemoteObject> connect(new MockRemoteStub());
     ASSERT_NE(distributedSchedAdapter_, nullptr);
-    distributedSchedAdapter_->ProcessCalleeDied(connect);
+    distributedSchedAdapter_->ProcessCalleeDied(connect, connect);
     EXPECT_NE(distributedSchedAdapter_->dmsAdapterHandler_, nullptr);
     DTEST_LOG << "DistributedSchedAdapterTest ProcessCalleeDied_003 end" << std::endl;
 }

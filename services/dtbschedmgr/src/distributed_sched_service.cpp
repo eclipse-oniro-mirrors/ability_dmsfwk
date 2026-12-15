@@ -2562,30 +2562,38 @@ void DistributedSchedService::HandleLocalCallerDied(const sptr<IRemoteObject>& c
     }
 }
 
-void DistributedSchedService::ProcessCalleeDied(const sptr<IRemoteObject>& connect)
+void DistributedSchedService::ProcessCalleeDied(const sptr<IRemoteObject>& connect,
+    const sptr<IRemoteObject>& callbackWrapper)
 {
     if (connect == nullptr) {
         HILOGE("ProcessCalleeDied connect is null");
         return;
     }
-    sptr<IRemoteObject> callbackWrapper;
     CallerInfo callerInfo;
     AppExecFwk::ElementName element;
     EventNotify tempEvent;
     {
         std::lock_guard<std::mutex> autoLock(calleeLock_);
         auto itConnect = calleeMap_.find(connect);
-        if (itConnect != calleeMap_.end()) {
-            ReportDistributedComponentChange(itConnect->second, DISTRIBUTED_COMPONENT_REMOVE,
-                IDistributedSched::CALL, IDistributedSched::CALLEE);
-            callbackWrapper = itConnect->second.callbackWrapper;
-            callerInfo = itConnect->second.callerInfo;
-            element = itConnect->second.element;
-            calleeMap_.erase(itConnect);
-        } else {
+        if (itConnect == calleeMap_.end()) {
             HILOGW("ProcessCalleeDied connect not found");
             return;
         }
+        if (itConnect->second.callbackWrapper != callbackWrapper) {
+            /*
+             * The disconnect belongs to an earlier released call on the same
+             * connect object, while the current record belongs to a new call
+             * established with the same connect object. A stale callback must
+             * not remove the new record or unregister its observer.
+             */
+            HILOGW("ProcessCalleeDied ignore stale callback");
+            return;
+        }
+        ReportDistributedComponentChange(itConnect->second, DISTRIBUTED_COMPONENT_REMOVE,
+            IDistributedSched::CALL, IDistributedSched::CALLEE);
+        callerInfo = itConnect->second.callerInfo;
+        element = itConnect->second.element;
+        calleeMap_.erase(itConnect);
     }
     GetCurDestCollaborateEvent(callerInfo, element, DMS_DSCHED_EVENT_STOP, ERR_OK, tempEvent);
     NotifyDSchedEventCallbackResult(ERR_OK, tempEvent);

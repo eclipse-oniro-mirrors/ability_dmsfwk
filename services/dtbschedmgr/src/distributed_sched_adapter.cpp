@@ -174,7 +174,8 @@ void DistributedSchedAdapter::ProcessConnectDied(const sptr<IRemoteObject>& conn
     }
 }
 
-void DistributedSchedAdapter::ProcessCalleeDied(const sptr<IRemoteObject>& connect)
+void DistributedSchedAdapter::ProcessCalleeDied(const sptr<IRemoteObject>& connect,
+    const sptr<IRemoteObject>& callbackWrapper)
 {
     if (dmsAdapterHandler_ == nullptr) {
         HILOGE("ProcessCalleeDied dmsAdapterHandler is null");
@@ -185,8 +186,8 @@ void DistributedSchedAdapter::ProcessCalleeDied(const sptr<IRemoteObject>& conne
         return;
     }
     HILOGD("process callee died");
-    auto callback = [connect] () {
-        DistributedSchedService::GetInstance().ProcessCalleeDied(connect);
+    auto callback = [connect, callbackWrapper] () {
+        DistributedSchedService::GetInstance().ProcessCalleeDied(connect, callbackWrapper);
     };
     if (!dmsAdapterHandler_->PostTask(callback)) {
         HILOGE("ProcessCalleeDied PostTask failed");

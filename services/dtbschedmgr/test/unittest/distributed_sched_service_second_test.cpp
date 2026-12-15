@@ -294,7 +294,7 @@ HWTEST_F(DistributedSchedServiceSecondTest, ProcessCalleeDied_001, TestSize.Leve
     std::string localDeviceId;
     DtbschedmgrDeviceInfoStorage::GetInstance().GetLocalDeviceId(localDeviceId);
     sptr<IRemoteObject> connect(new MockDistributedSched());
-    DistributedSchedService::GetInstance().ProcessCalleeDied(connect);
+    DistributedSchedService::GetInstance().ProcessCalleeDied(connect, connect);
     DistributedSchedService::GetInstance().calleeMap_.clear();
     EXPECT_TRUE(DistributedSchedService::GetInstance().calleeMap_.empty());
     DTEST_LOG << "DistributedSchedServiceSecondTest ProcessCalleeDied_001 end" << std::endl;

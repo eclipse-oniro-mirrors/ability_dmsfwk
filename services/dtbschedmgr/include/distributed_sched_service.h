@@ -204,7 +204,7 @@ public:
     void ProcessFormMgrDied(const wptr<IRemoteObject>& remote);
 #endif
     void ProcessCallerDied(const sptr<IRemoteObject>& connect, int32_t deviceType);
-    void ProcessCalleeDied(const sptr<IRemoteObject>& connect);
+    void ProcessCalleeDied(const sptr<IRemoteObject>& connect, const sptr<IRemoteObject>& callbackWrapper);
     void ProcessCallResult(const sptr<IRemoteObject>& calleeConnect, const sptr<IRemoteObject>& callerConnect);
     int32_t StartRemoteFreeInstall(const OHOS::AAFwk::Want& want, int32_t callerUid, int32_t requestCode,
         uint32_t accessToken, const sptr<IRemoteObject>& callback) override;

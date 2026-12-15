@@ -56,7 +56,7 @@ public:
     int32_t StartAbilityByCall(const OHOS::AAFwk::Want& want, const sptr<IRemoteObject>& connect,
         const sptr<IRemoteObject>& callerToken);
     void ProcessCallerDied(const sptr<IRemoteObject>& connect, int32_t deviceType);
-    void ProcessCalleeDied(const sptr<IRemoteObject>& connect);
+    void ProcessCalleeDied(const sptr<IRemoteObject>& connect, const sptr<IRemoteObject>& callbackWrapper);
     bool InitHichainService();
     void ProcessCallResult(const sptr<IRemoteObject>& calleeConnect, const sptr<IRemoteObject>& callerConnect);
     bool CheckAccessToGroup(const std::string& groupId, const std::string& targetBundleName);

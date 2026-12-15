@@ -110,7 +110,12 @@ void AbilityConnectionWrapperStub::OnAbilityDisconnectDone(const AppExecFwk::Ele
     }
     if (isCall_) {
         HILOGI("OnAbilityDisconnectDone release caller");
-        DistributedSchedAdapter::GetInstance().ProcessCalleeDied(distributedConnection_);
+        /*
+         * Pass the wrapper itself as the generation identity, so that a stale
+         * disconnect of an earlier released call on the same connect object
+         * will not remove the record of a new call established afterwards.
+         */
+        DistributedSchedAdapter::GetInstance().ProcessCalleeDied(distributedConnection_, AsObject());
         return;
     }
     auto proxy = std::make_unique<AbilityConnectionWrapperProxy>(distributedConnection_);

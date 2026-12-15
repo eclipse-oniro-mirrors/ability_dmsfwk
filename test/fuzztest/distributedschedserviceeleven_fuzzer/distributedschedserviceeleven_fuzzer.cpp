@@ -230,7 +230,7 @@ void ProcessCalleeDiedFuzzTest(const uint8_t* data, size_t size)
     // doesn't directly use fuzz data (it requires an IRemoteObject)
     (void)fdp.ConsumeIntegral<int32_t>();
 
-    DistributedSchedService::GetInstance().ProcessCalleeDied(connect);
+    DistributedSchedService::GetInstance().ProcessCalleeDied(connect, connect);
 }
 
 void NotifyStateChangedFromRemoteFuzzTest(const uint8_t* data, size_t size)

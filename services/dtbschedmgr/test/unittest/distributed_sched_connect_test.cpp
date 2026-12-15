@@ -1100,7 +1100,7 @@ HWTEST_F(DistributedSchedConnectTest, NotifyApp001, TestSize.Level3)
     CallerInfo callerInfo;
     ConnectInfo connectInfo {callerInfo, callbackWrapper};
     DistributedSchedService::GetInstance().calleeMap_.emplace(connect, connectInfo);
-    DistributedSchedService::GetInstance().ProcessCalleeDied(connect);
+    DistributedSchedService::GetInstance().ProcessCalleeDied(connect, callbackWrapper);
     DTEST_LOG << "DistributedSchedServiceTest ProcessCalleeDied002 end" << std::endl;
     
     int32_t ret = DistributedSchedService::GetInstance().NotifyApp(connect, element, 0);
@@ -1122,12 +1122,70 @@ HWTEST_F(DistributedSchedConnectTest, NotifyApp002, TestSize.Level4)
      * @tc.steps: step1. call ProcessCalleeDied
      */
     DTEST_LOG << "DistributedSchedServiceTest ProcessCalleeDied001 start" << std::endl;
-    DistributedSchedService::GetInstance().ProcessCalleeDied(nullptr);
+    DistributedSchedService::GetInstance().ProcessCalleeDied(nullptr, nullptr);
     DTEST_LOG << "DistributedSchedServiceTest ProcessCalleeDied001 end" << std::endl;
 
     int32_t ret = DistributedSchedService::GetInstance().NotifyApp(nullptr, element, 0);
     EXPECT_NE(ret, ERR_OK);
     DTEST_LOG << "DistributedSchedConnectTest NotifyApp002 end" << std::endl;
+}
+
+/**
+ * @tc.name: ProcessCalleeDied001
+ * @tc.desc: stale callback of an earlier released call must not remove the new record.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, ProcessCalleeDied001, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedSchedConnectTest ProcessCalleeDied001 start" << std::endl;
+    sptr<AbilityConnectCallbackTest> connect(new AbilityConnectCallbackTest());
+    // generation A: wrapper of an earlier released call, its callback is stale
+    sptr<IRemoteObject> staleWrapper(new AbilityConnectionWrapperStubTest(connect));
+    // generation B: the current record established with the same connect object
+    sptr<IRemoteObject> currentWrapper(new AbilityConnectionWrapperStubTest(connect));
+    CallerInfo callerInfo;
+    ConnectInfo connectInfo {callerInfo, currentWrapper};
+    DistributedSchedService::GetInstance().calleeMap_.emplace(connect, connectInfo);
+    // register an observer for the current record's wrapper
+    ObserverInfo observerInfo;
+    DistributedSchedService::GetInstance().observerMap_.emplace(currentWrapper, observerInfo);
+    // the stale disconnect of generation A arrives, the record and observer of B must survive
+    DistributedSchedService::GetInstance().ProcessCalleeDied(connect, staleWrapper);
+    EXPECT_NE(DistributedSchedService::GetInstance().calleeMap_.find(connect),
+        DistributedSchedService::GetInstance().calleeMap_.end());
+    EXPECT_NE(DistributedSchedService::GetInstance().observerMap_.find(currentWrapper),
+        DistributedSchedService::GetInstance().observerMap_.end());
+    // the genuine disconnect of generation B cleans up the record and the observer
+    DistributedSchedService::GetInstance().ProcessCalleeDied(connect, currentWrapper);
+    EXPECT_EQ(DistributedSchedService::GetInstance().calleeMap_.find(connect),
+        DistributedSchedService::GetInstance().calleeMap_.end());
+    EXPECT_EQ(DistributedSchedService::GetInstance().observerMap_.find(currentWrapper),
+        DistributedSchedService::GetInstance().observerMap_.end());
+    DTEST_LOG << "DistributedSchedConnectTest ProcessCalleeDied001 end" << std::endl;
+}
+
+/**
+ * @tc.name: ProcessCalleeDied002
+ * @tc.desc: process callee died with no matched record, unrelated records are not affected.
+ * @tc.type: FUNC
+ */
+HWTEST_F(DistributedSchedConnectTest, ProcessCalleeDied002, TestSize.Level4)
+{
+    DTEST_LOG << "DistributedSchedConnectTest ProcessCalleeDied002 start" << std::endl;
+    sptr<AbilityConnectCallbackTest> connect(new AbilityConnectCallbackTest());
+    sptr<IRemoteObject> wrapper(new AbilityConnectionWrapperStubTest(connect));
+    // an unrelated record must not be affected
+    sptr<AbilityConnectCallbackTest> otherConnect(new AbilityConnectCallbackTest());
+    sptr<IRemoteObject> otherWrapper(new AbilityConnectionWrapperStubTest(otherConnect));
+    CallerInfo callerInfo;
+    ConnectInfo otherInfo {callerInfo, otherWrapper};
+    DistributedSchedService::GetInstance().calleeMap_.emplace(otherConnect, otherInfo);
+    // no record for this connect, the callback is ignored
+    EXPECT_NO_FATAL_FAILURE(DistributedSchedService::GetInstance().ProcessCalleeDied(connect, wrapper));
+    EXPECT_NE(DistributedSchedService::GetInstance().calleeMap_.find(otherConnect),
+        DistributedSchedService::GetInstance().calleeMap_.end());
+    DistributedSchedService::GetInstance().calleeMap_.erase(otherConnect);
+    DTEST_LOG << "DistributedSchedConnectTest ProcessCalleeDied002 end" << std::endl;
 }
 
 /**
