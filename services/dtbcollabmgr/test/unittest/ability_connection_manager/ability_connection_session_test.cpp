@@ -29,6 +29,7 @@
 
 #include <chrono>
 #include <future>
+#include <thread>
 
 using namespace testing;
 using namespace testing::ext;
@@ -50,6 +51,42 @@ namespace {
 
 namespace OHOS {
 namespace DistributedCollab {
+class MockJsAbilityConnectionSessionListener : public JsAbilityConnectionSessionListener {
+public:
+    MockJsAbilityConnectionSessionListener() = default;
+    explicit MockJsAbilityConnectionSessionListener(AbilityConnectionSession* session,
+        const std::string& eventType) : session_(session), eventType_(eventType) {}
+
+    void CallJsMethod(const EventCallbackInfo& eventCallbackInfo) override
+    {
+        calledEvent = true;
+        receivedEventType = eventCallbackInfo.eventType;
+        receivedSessionId = eventCallbackInfo.sessionId;
+        if (session_ != nullptr) {
+            session_->UnregisterEventCallback(eventType_);
+        }
+    }
+    void CallJsMethod(const CollaborateEventInfo& collaborateEventInfo) override
+    {
+        calledCollaborate = true;
+        receivedCollaborateEventType = collaborateEventInfo.eventType;
+        receivedSessionId = collaborateEventInfo.sessionId;
+        if (session_ != nullptr) {
+            session_->UnregisterEventCallback(eventType_);
+        }
+    }
+
+    bool calledEvent = false;
+    bool calledCollaborate = false;
+    std::string receivedEventType;
+    int32_t receivedSessionId = -1;
+    CollaborateEventType receivedCollaborateEventType = CollaborateEventType::SEND_FAILURE;
+
+private:
+    AbilityConnectionSession* session_ = nullptr;
+    std::string eventType_;
+};
+
 void AbilityConnectionSessionTest::SetUpTestCase()
 {
     DTEST_LOG << "AbilityConnectionSessionTest::SetUpTestCase" << std::endl;
@@ -840,6 +877,154 @@ HWTEST_F(AbilityConnectionSessionTest, ExeuteEventCallback_Test_001, TestSize.Le
     ret = connectionSesion_->ExeuteEventCallback("connect", callbackInfo);
     EXPECT_EQ(ret, INVALID_PARAMETERS_ERR);
     DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_Test_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteEventCallback_EmptyListeners_Test_001
+ * @tc.desc: Verify ExeuteEventCallback returns INVALID_PARAMETERS_ERR when listeners_ is empty.
+ * @tc.type: FUNC
+ * @tc.require: I6SJQ6
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteEventCallback_EmptyListeners_Test_001, TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_EmptyListeners_Test_001 begin" << std::endl;
+    ASSERT_NE(connectionSesion_, nullptr);
+    connectionSesion_->listeners_.clear();
+    EventCallbackInfo eventInfo;
+    auto ret = connectionSesion_->ExeuteEventCallback("connect", eventInfo);
+    EXPECT_EQ(ret, INVALID_PARAMETERS_ERR);
+
+    CollaborateEventInfo collaborateInfo;
+    ret = connectionSesion_->ExeuteEventCallback("collaborateEvent", collaborateInfo);
+    EXPECT_EQ(ret, INVALID_PARAMETERS_ERR);
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_EmptyListeners_Test_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteEventCallback_NotFound_Test_001
+ * @tc.desc: Verify ExeuteEventCallback returns INVALID_PARAMETERS_ERR when the event type is
+ *           not registered, covering the not-found branch for both template instantiations.
+ * @tc.type: FUNC
+ * @tc.require: I6SJQ6
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteEventCallback_NotFound_Test_001, TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_NotFound_Test_001 begin" << std::endl;
+    ASSERT_NE(connectionSesion_, nullptr);
+    connectionSesion_->listeners_["connect"] = nullptr;
+    EventCallbackInfo eventInfo;
+    auto ret = connectionSesion_->ExeuteEventCallback("notExist", eventInfo);
+    EXPECT_EQ(ret, INVALID_PARAMETERS_ERR);
+
+    CollaborateEventInfo collaborateInfo;
+    ret = connectionSesion_->ExeuteEventCallback("notExist", collaborateInfo);
+    EXPECT_EQ(ret, INVALID_PARAMETERS_ERR);
+    connectionSesion_->listeners_.clear();
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_NotFound_Test_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteEventCallback_ValidListener_Test_001
+ * @tc.desc: Verify ExeuteEventCallback invokes CallJsMethod on a registered listener and
+ *           sets info.eventType for EventCallbackInfo, returning ERR_OK.
+ * @tc.type: FUNC
+ * @tc.require: I6SJQ6
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteEventCallback_ValidListener_Test_001, TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_ValidListener_Test_001 begin" << std::endl;
+    ASSERT_NE(connectionSesion_, nullptr);
+    auto listener = std::make_shared<MockJsAbilityConnectionSessionListener>();
+    connectionSesion_->listeners_["connect"] = listener;
+    EventCallbackInfo info;
+    info.sessionId = 42;
+    auto ret = connectionSesion_->ExeuteEventCallback("connect", info);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_TRUE(listener->calledEvent);
+    EXPECT_EQ(listener->receivedEventType, "connect");
+    EXPECT_EQ(listener->receivedSessionId, 42);
+    EXPECT_EQ(info.eventType, "connect");
+    connectionSesion_->listeners_.clear();
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_ValidListener_Test_001 end" << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteEventCallback_CollaborateEvent_ValidListener_Test_001
+ * @tc.desc: Verify ExeuteEventCallback invokes CallJsMethod on a registered listener for
+ *           CollaborateEventInfo and returns ERR_OK.
+ * @tc.type: FUNC
+ * @tc.require: I6SJQ6
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteEventCallback_CollaborateEvent_ValidListener_Test_001, TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_CollaborateEvent_ValidListener_Test_001 begin"
+              << std::endl;
+    ASSERT_NE(connectionSesion_, nullptr);
+    auto listener = std::make_shared<MockJsAbilityConnectionSessionListener>();
+    connectionSesion_->listeners_["collaborateEvent"] = listener;
+    CollaborateEventInfo info;
+    info.sessionId = 7;
+    info.eventType = CollaborateEventType::COLOR_SPACE_CONVERSION_FAILURE;
+    auto ret = connectionSesion_->ExeuteEventCallback("collaborateEvent", info);
+    EXPECT_EQ(ret, ERR_OK);
+    EXPECT_TRUE(listener->calledCollaborate);
+    EXPECT_EQ(listener->receivedSessionId, 7);
+    EXPECT_EQ(listener->receivedCollaborateEventType, CollaborateEventType::COLOR_SPACE_CONVERSION_FAILURE);
+    connectionSesion_->listeners_.clear();
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_CollaborateEvent_ValidListener_Test_001 end"
+              << std::endl;
+}
+
+/**
+ * @tc.name: ExeuteEventCallback_NoDeadlockWhenCallbackModifiesListeners_Test_001
+ * @tc.desc: Regression test for the lock-scope fix in ExeuteEventCallbackTemplate.
+ *           Before the fix, the shared_lock on listenerMutex_ was held during CallJsMethod,
+ *           so a callback that re-acquires the write lock (e.g. UnregisterEventCallback)
+ *           deadlocked. After the fix, the lock is released before calling the callback,
+ *           so the callback can safely modify listeners_.
+ * @tc.type: FUNC
+ * @tc.require: I6SJQ6
+ */
+HWTEST_F(AbilityConnectionSessionTest, ExeuteEventCallback_NoDeadlockWhenCallbackModifiesListeners_Test_001,
+    TestSize.Level3)
+{
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_NoDeadlockWhenCallbackModifiesListeners_Test_001 "
+                 "begin" << std::endl;
+    PeerInfo peerInfo = {"", "bn", "mn", "an", "sid"};
+    PeerInfo localInfo = {"", "bn1", "mn1", "an1", "sid1"};
+    AbilityConnectionSessionInfo info{"test", localInfo, peerInfo};
+    ConnectOption options;
+    auto session = std::make_shared<AbilityConnectionSession>(TEST_SESSION_ID, "serverSocketName", info, options);
+    ASSERT_NE(session, nullptr);
+
+    auto listener = std::make_shared<MockJsAbilityConnectionSessionListener>(session.get(), "connect");
+    session->listeners_["connect"] = listener;
+
+    EventCallbackInfo callbackInfo;
+    callbackInfo.sessionId = TEST_SESSION_ID;
+    auto promisePtr = std::make_shared<std::promise<int32_t>>();
+    std::future<int32_t> fut = promisePtr->get_future();
+    // Capture session by value (shared_ptr copy) so it stays alive even if the thread is
+    // detached on timeout. The callback calls UnregisterEventCallback which acquires the
+    // write lock on listenerMutex_. Before the fix this deadlocked because the read lock
+    // was still held during CallJsMethod.
+    std::thread worker([session, callbackInfo, promisePtr]() mutable {
+        int32_t ret = session->ExeuteEventCallback("connect", callbackInfo);
+        promisePtr->set_value(ret);
+    });
+    auto status = fut.wait_for(std::chrono::seconds(FUTURE_WAIT_TIMEOUT_S));
+    if (status == std::future_status::ready) {
+        worker.join();
+        EXPECT_EQ(fut.get(), ERR_OK);
+        EXPECT_TRUE(listener->calledEvent);
+        EXPECT_EQ(listener->receivedEventType, "connect");
+        EXPECT_EQ(session->listeners_.count("connect"), 0u);
+    } else {
+        worker.detach();
+        FAIL() << "ExeuteEventCallback deadlocked: callback could not acquire write lock on listenerMutex_";
+    }
+    DTEST_LOG << "AbilityConnectionSessionTest ExeuteEventCallback_NoDeadlockWhenCallbackModifiesListeners_Test_001 "
+                 "end" << std::endl;
 }
 
 /**

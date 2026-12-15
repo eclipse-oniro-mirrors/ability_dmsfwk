@@ -543,7 +543,7 @@ ohos_shared_library("distributed_intent") {
     "${dms_path}/common:distributed_sched_utils"
   ]
 
-  external_deps = []
+  external_deps = ["samgr:samgr_proxy",]
   if (!dmsfwk_disable_distributedsched_service) {
     external_deps += [
       "ability_base:want",
