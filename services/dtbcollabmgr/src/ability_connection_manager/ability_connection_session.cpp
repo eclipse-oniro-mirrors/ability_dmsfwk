@@ -1004,22 +1004,23 @@ template <typename T>
 int32_t AbilityConnectionSession::ExeuteEventCallbackTemplate(const std::string& eventType, T& info)
 {
     HILOGI("called, eventType is %{public}s", eventType.c_str());
-    std::shared_lock<std::shared_mutex> listenerReadLock(listenerMutex_);
-    if (listeners_.empty()) {
-        HILOGE("listeners_ is empty");
-        return INVALID_PARAMETERS_ERR;
+    std::shared_ptr<JsAbilityConnectionSessionListener> eventCallback;
+    {
+        std::shared_lock<std::shared_mutex> listenerReadLock(listenerMutex_);
+        if (listeners_.empty()) {
+            HILOGE("listeners_ is empty");
+            return INVALID_PARAMETERS_ERR;
+        }
+        auto item = listeners_.find(eventType);
+        if (item == listeners_.end()) {
+            HILOGE("The event callback is not registered. event is %{public}s", eventType.c_str());
+            return INVALID_PARAMETERS_ERR;
+        }
+        if constexpr (std::is_same_v<T, EventCallbackInfo>) {
+            info.eventType = eventType;
+        }
+        eventCallback = item->second;
     }
-
-    auto item = listeners_.find(eventType);
-    if (item == listeners_.end()) {
-        HILOGE("The event callback is not registered. event is %{public}s", eventType.c_str());
-        return INVALID_PARAMETERS_ERR;
-    }
-
-    if constexpr (std::is_same_v<T, EventCallbackInfo>) {
-        info.eventType = eventType;
-    }
-    auto eventCallback = item->second;
     if (eventCallback == nullptr) {
         HILOGE("eventCallback is nullptr");
         return INVALID_PARAMETERS_ERR;
