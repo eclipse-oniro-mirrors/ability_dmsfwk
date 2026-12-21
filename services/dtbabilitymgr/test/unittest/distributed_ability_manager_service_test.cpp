@@ -1162,6 +1162,66 @@ HWTEST_F(DistributedAbilityManagerServiceTest, OnDeviceConnect_002, TestSize.Lev
 }
 
 /**
+ * @tc.name: OnDeviceConnect_003
+ * @tc.desc: test OnDeviceConnect when token registered but EVENT_CONNECT notifier is null.
+ * @tc.type: FUNC
+ * @tc.require: I76U22
+ */
+HWTEST_F(DistributedAbilityManagerServiceTest, OnDeviceConnect_003, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedAbilityManagerServiceTest OnDeviceConnect_003 start" << std::endl;
+    ASSERT_NE(nullptr, dtbabilitymgrService_);
+    if (dtbabilitymgrService_->continuationHandler_ == nullptr) {
+        dtbabilitymgrService_->continuationHandler_ = std::make_shared<ffrt::queue>("ContinuationMgr");
+    }
+    int32_t token = 0;
+    std::vector<ContinuationResult> continuationResults;
+    std::unique_ptr<NotifierInfo> notifierInfo = std::make_unique<NotifierInfo>();
+    {
+        std::lock_guard<std::mutex> autoLock(dtbabilitymgrService_->callbackMapMutex_);
+        dtbabilitymgrService_->callbackMap_.clear();
+        dtbabilitymgrService_->callbackMap_[token] = std::move(notifierInfo);
+    }
+    int32_t ret = dtbabilitymgrService_->OnDeviceConnect(token, continuationResults);
+    {
+        std::lock_guard<std::mutex> autoLock(dtbabilitymgrService_->callbackMapMutex_);
+        dtbabilitymgrService_->callbackMap_.clear();
+    }
+    EXPECT_EQ(ret, CALLBACK_HAS_NOT_REGISTERED);
+    DTEST_LOG << "DistributedAbilityManagerServiceTest OnDeviceConnect_003 end" << std::endl;
+}
+
+/**
+ * @tc.name: OnDeviceDisconnect_002
+ * @tc.desc: test OnDeviceDisconnect when token registered but EVENT_DISCONNECT notifier is null.
+ * @tc.type: FUNC
+ * @tc.require: I5NOA1
+ */
+HWTEST_F(DistributedAbilityManagerServiceTest, OnDeviceDisconnect_002, TestSize.Level3)
+{
+    DTEST_LOG << "DistributedAbilityManagerServiceTest OnDeviceDisconnect_002 start" << std::endl;
+    ASSERT_NE(nullptr, dtbabilitymgrService_);
+    if (dtbabilitymgrService_->continuationHandler_ == nullptr) {
+        dtbabilitymgrService_->continuationHandler_ = std::make_shared<ffrt::queue>("ContinuationMgr");
+    }
+    int32_t token = 0;
+    std::vector<ContinuationResult> continuationResults;
+    std::unique_ptr<NotifierInfo> notifierInfo = std::make_unique<NotifierInfo>();
+    {
+        std::lock_guard<std::mutex> autoLock(dtbabilitymgrService_->callbackMapMutex_);
+        dtbabilitymgrService_->callbackMap_.clear();
+        dtbabilitymgrService_->callbackMap_[token] = std::move(notifierInfo);
+    }
+    int32_t ret = dtbabilitymgrService_->OnDeviceDisconnect(token, continuationResults);
+    {
+        std::lock_guard<std::mutex> autoLock(dtbabilitymgrService_->callbackMapMutex_);
+        dtbabilitymgrService_->callbackMap_.clear();
+    }
+    EXPECT_EQ(ret, CALLBACK_HAS_NOT_REGISTERED);
+    DTEST_LOG << "DistributedAbilityManagerServiceTest OnDeviceDisconnect_002 end" << std::endl;
+}
+
+/**
  * @tc.name: HandleStartDeviceManager_001
  * @tc.desc: test HandleStartDeviceManager
  * @tc.type: FUNC
