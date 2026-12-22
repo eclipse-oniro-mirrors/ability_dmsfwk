@@ -972,8 +972,13 @@ int32_t DSchedContinue::ExecuteContinueData(std::shared_ptr<DSchedContinueDataCm
         return INVALID_PARAMETERS_ERR;
     }
 
-    if (UpdateElementInfo(cmd) != ERR_OK) {
-        HILOGE("ExecuteContinueData UpdateElementInfo failed.");
+    int32_t updateRet = UpdateElementInfo(cmd);
+    if (updateRet != ERR_OK) {
+        // The sink element was not resolved, so cmd->want_ still carries the source
+        // element. Swallowing this failure would continue with a wrong target and
+        // report a misleading success state to the caller.
+        HILOGE("ExecuteContinueData UpdateElementInfo failed, ret: %{public}d", updateRet);
+        return updateRet;
     }
     DurationDumperBeforeStartAbility(cmd);
 
