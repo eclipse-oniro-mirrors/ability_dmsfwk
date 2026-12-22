@@ -32,6 +32,14 @@ public:
 
     virtual int32_t ContinueStateCallback(MessageParcel &data, MessageParcel &reply) = 0;
 };
+class AniCallbackRefLease {
+public:
+    explicit AniCallbackRefLease(ani_ref ref);
+    ~AniCallbackRefLease();
+    ani_ref Get() const;
+private:
+    ani_ref callbackRef_;
+};
 
 class AniContinuationStateManagerStub : public IRemoteStub<IAniContinuationCallback> {
 public:
@@ -41,7 +49,7 @@ public:
         std::string moduleName;
         std::string bundleName;
         std::string abilityName;
-        ani_ref callbackRef;
+        std::shared_ptr<AniCallbackRefLease> callbackRef;
     };
 
     AniContinuationStateManagerStub();

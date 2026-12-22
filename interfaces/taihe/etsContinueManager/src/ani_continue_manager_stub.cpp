@@ -24,6 +24,40 @@ namespace {
     const std::u16string CONNECTION_CALLBACK_INTERFACE_TOKEN = u"ohos.abilityshell.DistributedConnection";
     const int32_t CONTINUE_MANAGER_PERMISSION_ERR = -1;
 }
+AniCallbackRefLease::AniCallbackRefLease(ani_ref ref) : callbackRef_(ref) {}
+
+AniCallbackRefLease::~AniCallbackRefLease()
+{
+    if (callbackRef_ == nullptr) {
+        return;
+    }
+    ani_ref callbackRef = callbackRef_;
+    auto task = [callbackRef]() {
+        ani_env *env = taihe::get_env();
+        if (env == nullptr) {
+            taihe::env_guard guard;
+            env = guard.get_env();
+        }
+        if (env == nullptr) {
+            HILOGE("Env is null in lease cleanup");
+            return;
+        }
+        if (env->GlobalReference_Delete(callbackRef) != ANI_OK) {
+            HILOGE("Failed to delete callback global reference in lease cleanup");
+        }
+    };
+    auto handler = std::make_shared<AppExecFwk::EventHandler>(AppExecFwk::EventRunner::GetMainEventRunner());
+    if (handler != nullptr) {
+        handler->PostTask(task, "AniCallbackRefLease::Release", 0, AppExecFwk::EventQueue::Priority::VIP);
+    } else {
+        HILOGE("Failed to get main event handler for lease cleanup");
+    }
+}
+
+ani_ref AniCallbackRefLease::Get() const
+{
+    return callbackRef_;
+}
 
 AniContinuationStateManagerStub::AniContinuationStateManagerStub()
 {
@@ -33,37 +67,7 @@ AniContinuationStateManagerStub::AniContinuationStateManagerStub()
 
 AniContinuationStateManagerStub::~AniContinuationStateManagerStub()
 {
-    if (callbackData_.callbackRef != nullptr) {
-        ani_ref callbackRef = callbackData_.callbackRef;
-        callbackData_.callbackRef = nullptr;
-
-        auto task = [callbackRef]() {
-            ani_env *env = taihe::get_env();
-            if (env == nullptr) {
-                taihe::env_guard guard;
-                env = guard.get_env();
-            }
-            if (env == nullptr) {
-                HILOGE("Env is null in destructor callback cleanup");
-                return;
-            }
-            if (env->GlobalReference_Delete(callbackRef) != ANI_OK) {
-                HILOGE("Failed to delete callback global reference in main thread");
-            }
-        };
-
-        auto handler = std::make_shared<AppExecFwk::EventHandler>(AppExecFwk::EventRunner::GetMainEventRunner());
-        if (handler != nullptr) {
-            handler->PostTask(task, "AniContinueManagerStub::CleanupCallback", 0,
-                AppExecFwk::EventQueue::Priority::VIP);
-        } else {
-            HILOGE("Failed to get main event handler for callback cleanup");
-            ani_env *env = taihe::get_env();
-            if (env != nullptr && env->GlobalReference_Delete(callbackRef) != ANI_OK) {
-                HILOGE("Failed to delete callback global reference directly in destructor");
-            }
-        }
-    }
+    callbackData_.callbackRef = nullptr;
 }
 
 int32_t AniContinuationStateManagerStub::OnRemoteRequest(uint32_t code, MessageParcel &data,
@@ -86,12 +90,16 @@ int32_t AniContinuationStateManagerStub::ContinueStateCallback(MessageParcel &da
 {
     int32_t state = data.ReadInt32();
     std::string message = data.ReadString();
-    ani_ref callbackRef;
+    std::shared_ptr<AniCallbackRefLease> callbackLease;
     {
         std::lock_guard<std::recursive_mutex> stubLock(stubMutex_);
-        callbackRef = callbackData_.callbackRef;
+        callbackLease = callbackData_.callbackRef;
     }
-    auto task = [state, message, callbackRef]() {
+    if (callbackLease == nullptr || callbackLease->Get() == nullptr) {
+        HILOGE("callback lease is null, callback may be unregistered");
+        return ANI_OK;
+    }
+    auto task = [state, message, callbackLease]() {
         ani_env *env = taihe::get_env();
         if (env == nullptr) {
             HILOGE("Env is null in callback task");
@@ -109,7 +117,7 @@ int32_t AniContinuationStateManagerStub::ContinueStateCallback(MessageParcel &da
         args.push_back(reinterpret_cast<ani_ref>(state));
         args.push_back(reinterpret_cast<ani_ref>(msgIdArgs));
 
-        ani_fn_object onFn = reinterpret_cast<ani_fn_object>(callbackRef);
+        ani_fn_object onFn = reinterpret_cast<ani_fn_object>(callbackLease->Get());
         ani_ref result;
         if (env->FunctionalObject_Call(onFn, args.size(), args.data(), &result) != ANI_OK) {
             HILOGE("OnMessage functionalObject_Call failed");
