@@ -36,33 +36,6 @@ namespace {
     const int32_t SUCCESS = 0;
 }
 
-void AniContinueManager::ReleaseOldCallbackRef(ani_ref oldCallbackRef)
-{
-    if (oldCallbackRef == nullptr) {
-        return;
-    }
-
-    auto cleanupTask = [oldCallbackRef]() {
-        ani_env *innerEnv = taihe::get_env();
-        if (innerEnv == nullptr) {
-            HILOGE("Env is null when deleting old callback ref");
-            return;
-        }
-        if (innerEnv->GlobalReference_Delete(oldCallbackRef) != ANI_OK) {
-            HILOGE("Failed to delete old callback global reference");
-        }
-    };
-
-    auto handler = std::make_shared<AppExecFwk::EventHandler>(
-        AppExecFwk::EventRunner::GetMainEventRunner());
-    if (handler != nullptr) {
-        handler->PostTask(cleanupTask, "AniContinueManager::ReleaseOldCallback", 0,
-            AppExecFwk::EventQueue::Priority::VIP);
-    } else {
-        HILOGE("Failed to get main handler for callback cleanup");
-    }
-}
-
 void AniContinueManager::UpdateCallbackStub(const std::string &key,
     sptr<DistributedSchedule::AniContinuationStateManagerStub> &stub)
 {
@@ -73,13 +46,10 @@ void AniContinueManager::UpdateCallbackStub(const std::string &key,
         return;
     }
 
-    ani_ref oldCallbackRef;
     {
         std::lock_guard<std::recursive_mutex> stubLock(cacheStubEntry->second->stubMutex_);
-        oldCallbackRef = cacheStubEntry->second->callbackData_.callbackRef;
         cacheStubEntry->second->callbackData_.callbackRef = stub->callbackData_.callbackRef;
     }
-    ReleaseOldCallbackRef(oldCallbackRef);
 }
 
 int32_t AniContinueManager::OnContinueStateCallback(uintptr_t context, uintptr_t opq)
@@ -143,7 +113,12 @@ int32_t AniContinueManager::OffContinueStateCallback(uintptr_t context, ::taihe:
         return ANI_ERROR;
     }
 
-    if (stub->callbackData_.callbackRef != nullptr) {
+    std::shared_ptr<AniCallbackRefLease> callbackLease;
+    {
+        std::lock_guard<std::recursive_mutex> stubLock(stub->stubMutex_);
+        callbackLease = stub->callbackData_.callbackRef;
+    }
+    if (callbackLease != nullptr && callbackLease->Get() != nullptr) {
         std::vector<ani_ref> args;
 
         taihe::env_guard guard;
@@ -166,7 +141,7 @@ int32_t AniContinueManager::OffContinueStateCallback(uintptr_t context, ::taihe:
         env->GetNull(&undefNull);
         args.push_back(undefNull);
         args.push_back(reinterpret_cast<ani_ref>(param));
-        ani_fn_object onFn = reinterpret_cast<ani_fn_object>(stub->callbackData_.callbackRef);
+        ani_fn_object onFn = reinterpret_cast<ani_fn_object>(callbackLease->Get());
         ani_ref result;
         if (env->FunctionalObject_Call(onFn, args.size(), args.data(), &result) != ANI_OK) {
             HILOGE("OnMessage functionalObject_Call failed");
@@ -213,7 +188,7 @@ sptr<AniContinuationStateManagerStub> AniContinueManager::CreateStub(uintptr_t c
             HILOGE("create callback object failed, abort registration, status = %{public}d", status);
             return nullptr;
         }
-        callbackData.callbackRef = callbackRef;
+        callbackData.callbackRef = std::make_shared<AniCallbackRefLease>(callbackRef);
     }
 
     abilityContext->GetMissionId(callbackData.missionId);
