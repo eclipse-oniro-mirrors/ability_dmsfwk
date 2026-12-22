@@ -50,10 +50,20 @@ int32_t JsContinuationStateManagerStub::ContinueStateCallback(MessageParcel &dat
     HILOGI("call");
     int32_t state = data.ReadInt32();
     std::string message = data.ReadString();
-    auto task = [this, state, message]() {
-        napi_env env = this->callbackData_.env;
+    // The task is deferred to the js thread, while the off() flow erases the
+    // static callbackStubs_ entry that holds the last application-side sptr of
+    // this stub and deletes the stored napi_ref. Hold a strong reference in the
+    // task so the stub stays alive, and skip the invocation when the callback
+    // has already been unregistered.
+    auto task = [stub = sptr<JsContinuationStateManagerStub>(this), state, message]() {
+        napi_env env = stub->callbackData_.env;
+        napi_ref callbackRef = stub->callbackData_.callbackRef;
+        if (env == nullptr || callbackRef == nullptr) {
+            HILOGW("callback has been unregistered, skip the stale state event");
+            return;
+        }
         napi_value callback = nullptr;
-        napi_get_reference_value(env, this->callbackData_.callbackRef, &callback);
+        napi_get_reference_value(env, callbackRef, &callback);
         napi_value undefined = nullptr;
         napi_get_undefined(env, &undefined);
 
