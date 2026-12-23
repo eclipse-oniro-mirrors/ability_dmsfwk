@@ -539,12 +539,18 @@ int32_t DistributedAbilityManagerService::OnDeviceConnect(int32_t token,
     if (!HandleDisconnectAbility()) {
         return DISCONNECT_ABILITY_FAILED;
     }
-    if (!IsNotifierRegisteredLocked(token, EVENT_CONNECT)) {
-        return CALLBACK_HAS_NOT_REGISTERED;
-    }
     {
         std::lock_guard<std::mutex> callbackMapLock(callbackMapMutex_);
-        auto notifier = callbackMap_[token]->GetNotifier(EVENT_CONNECT);
+        auto iter = callbackMap_.find(token);
+        if (iter == callbackMap_.end() || iter->second == nullptr) {
+            HILOGE("token has not registered in callback map.");
+            return CALLBACK_HAS_NOT_REGISTERED;
+        }
+        auto notifier = iter->second->GetNotifier(EVENT_CONNECT);
+        if (notifier == nullptr) {
+            HILOGE("token and cbType:%{public}s has not registered", EVENT_CONNECT);
+            return CALLBACK_HAS_NOT_REGISTERED;
+        }
         if (!HandleDeviceConnect(notifier, continuationResults)) {
             return INVALID_PARAMETERS_ERR;
         }
@@ -559,12 +565,18 @@ int32_t DistributedAbilityManagerService::OnDeviceDisconnect(int32_t token,
     if (!HandleDisconnectAbility()) {
         return DISCONNECT_ABILITY_FAILED;
     }
-    if (!IsNotifierRegisteredLocked(token, EVENT_DISCONNECT)) {
-        return CALLBACK_HAS_NOT_REGISTERED;
-    }
     {
         std::lock_guard<std::mutex> callbackMapLock(callbackMapMutex_);
-        auto notifier = callbackMap_[token]->GetNotifier(EVENT_DISCONNECT);
+        auto iter = callbackMap_.find(token);
+        if (iter == callbackMap_.end() || iter->second == nullptr) {
+            HILOGE("token has not registered in callback map.");
+            return CALLBACK_HAS_NOT_REGISTERED;
+        }
+        auto notifier = iter->second->GetNotifier(EVENT_DISCONNECT);
+        if (notifier == nullptr) {
+            HILOGE("token and cbType:%{public}s has not registered", EVENT_DISCONNECT);
+            return CALLBACK_HAS_NOT_REGISTERED;
+        }
         if (!HandleDeviceDisconnect(notifier, continuationResults)) {
             return INVALID_PARAMETERS_ERR;
         }
