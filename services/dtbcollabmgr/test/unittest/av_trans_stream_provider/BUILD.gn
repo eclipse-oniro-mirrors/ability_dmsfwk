@@ -537,7 +537,9 @@ group("unittest") {
       ":SurfaceDecoderFilterTest",
       ":SurfaceEncoderAdapterTest",
       ":SurfaceEncoderFilterTest",
-      ":AVColorspaceConverterTest",
     ]
+    if (dmsfwk_vpe_enable) {
+      deps += [ ":AVColorspaceConverterTest" ]
+    }
   }
 }
