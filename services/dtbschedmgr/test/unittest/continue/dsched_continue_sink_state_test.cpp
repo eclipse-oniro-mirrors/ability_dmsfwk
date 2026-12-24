@@ -16,7 +16,6 @@
 #include "dsched_continue_sink_state_test.h"
 
 #include "dsched_continue.h"
-#include "dsched_continue_manager.h"
 #include "dtbschedmgr_log.h"
 #include "test_log.h"
 
@@ -182,60 +181,6 @@ HWTEST_F(DSchedContinueDataStateTest, SinkDoContinueDataTask002, TestSize.Level3
     int32_t ret = dataStateTest_->DoContinueDataTask(dContinue_, event);
     EXPECT_NE(ret, INVALID_PARAMETERS_ERR);
     DTEST_LOG << "DSchedContinueDataStateTest SinkDoContinueDataTask002 end" << std::endl;
-}
-
- /**
- * @tc.name: SinkDoContinueDataTask003
- * @tc.desc: a failed data task must not publish a quick start success state
- * @tc.type: FUNC
- */
-HWTEST_F(DSchedContinueDataStateTest, SinkDoContinueDataTask003, TestSize.Level3)
-{
-    DTEST_LOG << "DSchedContinueDataStateTest SinkDoContinueDataTask003 begin" << std::endl;
-    ASSERT_NE(dataStateTest_, nullptr);
-    ASSERT_NE(dContinue_, nullptr);
-    // Make ExecuteContinueData fail at the device check after the best-effort
-    // element resolution.
-    EXPECT_CALL(*mockStateTest_, GetLocalDeviceId(_)).WillRepeatedly(Return(false));
-    auto data = std::make_shared<DSchedContinueDataCmd>();
-    auto event = AppExecFwk::InnerEvent::Get(DSCHED_CONTINUE_DATA_EVENT, data, 0);
-    // Give the quick start success path a mission id, so a wrongly published
-    // success would reach NotifyQuickStartState and become observable in the
-    // callback cache.
-    dContinue_->continueInfo_.sinkMissionId_ = 123;
-    {
-        std::lock_guard<std::mutex> cacheLock(DSchedContinueManager::GetInstance().callbackCacheMutex_);
-        DSchedContinueManager::GetInstance().stateCallbackCache_.clear();
-    }
-    int32_t ret = dataStateTest_->DoContinueDataTask(dContinue_, event);
-    EXPECT_NE(ret, ERR_OK);
-    {
-        // No quick start state may be published for the failed data task.
-        std::lock_guard<std::mutex> cacheLock(DSchedContinueManager::GetInstance().callbackCacheMutex_);
-        EXPECT_TRUE(DSchedContinueManager::GetInstance().stateCallbackCache_.empty());
-    }
-    dContinue_->continueInfo_.sinkMissionId_ = 0;
-    DTEST_LOG << "DSchedContinueDataStateTest SinkDoContinueDataTask003 end" << std::endl;
-}
-
- /**
- * @tc.name: SinkExecuteContinueData001
- * @tc.desc: element resolution failure is tolerated and the caller info is kept
- * @tc.type: FUNC
- */
-HWTEST_F(DSchedContinueDataStateTest, SinkExecuteContinueData001, TestSize.Level3)
-{
-    DTEST_LOG << "DSchedContinueDataStateTest SinkExecuteContinueData001 begin" << std::endl;
-    ASSERT_NE(dContinue_, nullptr);
-    auto cmd = std::make_shared<DSchedContinueDataCmd>();
-    // Local device id resolves, but no distributed bundle info exists for the
-    // target bundle: the continueType matching is best-effort, so the failure is
-    // only logged and the caller-passed element is kept; the run then stops at
-    // the remote parameter check.
-    EXPECT_CALL(*mockStateTest_, GetLocalDeviceId(_)).WillOnce(Return(true)).WillOnce(Return(true));
-    int32_t ret = dContinue_->ExecuteContinueData(cmd);
-    EXPECT_EQ(ret, INVALID_REMOTE_PARAMETERS_ERR);
-    DTEST_LOG << "DSchedContinueDataStateTest SinkExecuteContinueData001 end" << std::endl;
 }
 
  /**

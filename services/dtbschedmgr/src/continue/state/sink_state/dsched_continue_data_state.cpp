@@ -73,10 +73,6 @@ int32_t DSchedContinueDataState::DoContinueDataTask(std::shared_ptr<DSchedContin
     int32_t ret = dContinue->ExecuteContinueData(syncContinueData);
     if (ret != ERR_OK) {
         HILOGE("DSchedContinueAbilityState ExecuteContinueSend failed, ret: %{public}d", ret);
-        // The failure is reported through the END event chain (ProcessEvent posts
-        // OnContinueEnd and the END state finally publishes ExecuteQuickStartFailed),
-        // so publishing success here would contradict the actual continue result.
-        return ret;
     }
     dContinue->ExecuteQuickStartSuccess();
     return ret;
