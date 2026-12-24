@@ -178,7 +178,7 @@ HWTEST_F(DSchedContinueDataStateTest, SinkDoContinueDataTask002, TestSize.Level3
     auto data = std::make_shared<DSchedContinueDataCmd>();
     auto event = AppExecFwk::InnerEvent::Get(DSCHED_CONTINUE_DATA_EVENT, data, 0);
 
-    EXPECT_CALL(*mockStateTest_, GetLocalDeviceId(_)).WillOnce(Return(true));
+    EXPECT_CALL(*mockStateTest_, GetLocalDeviceId(_)).WillOnce(Return(true)).WillOnce(Return(true));
     int32_t ret = dataStateTest_->DoContinueDataTask(dContinue_, event);
     EXPECT_NE(ret, INVALID_PARAMETERS_ERR);
     DTEST_LOG << "DSchedContinueDataStateTest SinkDoContinueDataTask002 end" << std::endl;
@@ -194,7 +194,8 @@ HWTEST_F(DSchedContinueDataStateTest, SinkDoContinueDataTask003, TestSize.Level3
     DTEST_LOG << "DSchedContinueDataStateTest SinkDoContinueDataTask003 begin" << std::endl;
     ASSERT_NE(dataStateTest_, nullptr);
     ASSERT_NE(dContinue_, nullptr);
-    // Make ExecuteContinueData fail at the sink element resolution.
+    // Make ExecuteContinueData fail at the device check after the best-effort
+    // element resolution.
     EXPECT_CALL(*mockStateTest_, GetLocalDeviceId(_)).WillRepeatedly(Return(false));
     auto data = std::make_shared<DSchedContinueDataCmd>();
     auto event = AppExecFwk::InnerEvent::Get(DSCHED_CONTINUE_DATA_EVENT, data, 0);
@@ -219,7 +220,7 @@ HWTEST_F(DSchedContinueDataStateTest, SinkDoContinueDataTask003, TestSize.Level3
 
  /**
  * @tc.name: SinkExecuteContinueData001
- * @tc.desc: element resolution failure aborts ExecuteContinueData
+ * @tc.desc: element resolution failure is tolerated and the caller info is kept
  * @tc.type: FUNC
  */
 HWTEST_F(DSchedContinueDataStateTest, SinkExecuteContinueData001, TestSize.Level3)
@@ -228,11 +229,12 @@ HWTEST_F(DSchedContinueDataStateTest, SinkExecuteContinueData001, TestSize.Level
     ASSERT_NE(dContinue_, nullptr);
     auto cmd = std::make_shared<DSchedContinueDataCmd>();
     // Local device id resolves, but no distributed bundle info exists for the
-    // target bundle: the element resolution failure must be propagated instead
-    // of being swallowed and continuing with the unresolved source element.
-    EXPECT_CALL(*mockStateTest_, GetLocalDeviceId(_)).WillOnce(Return(true));
+    // target bundle: the continueType matching is best-effort, so the failure is
+    // only logged and the caller-passed element is kept; the run then stops at
+    // the remote parameter check.
+    EXPECT_CALL(*mockStateTest_, GetLocalDeviceId(_)).WillOnce(Return(true)).WillOnce(Return(true));
     int32_t ret = dContinue_->ExecuteContinueData(cmd);
-    EXPECT_EQ(ret, CAN_NOT_FOUND_MODULE_ERR);
+    EXPECT_EQ(ret, INVALID_REMOTE_PARAMETERS_ERR);
     DTEST_LOG << "DSchedContinueDataStateTest SinkExecuteContinueData001 end" << std::endl;
 }
 

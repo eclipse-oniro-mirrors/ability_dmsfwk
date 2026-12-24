@@ -435,12 +435,9 @@ HWTEST_F(DSchedContinueTest, DSchedContinueTest_0017_1, TestSize.Level1)
     ASSERT_NE(conti_->eventHandler_, nullptr);
     auto cmd = std::make_shared<DSchedContinueDataCmd>();
 
-    // The default cmd carries no sink continue type, so UpdateElementInfo resolves
-    // no sink ability and ExecuteContinueData aborts with the resolution error
-    // instead of continuing to the remote parameter check.
-    EXPECT_CALL(*dmsStoreMock, GetLocalDeviceId(_)).WillOnce(Return(true));
+    EXPECT_CALL(*dmsStoreMock, GetLocalDeviceId(_)).WillOnce(Return(true)).WillOnce(Return(true));
     int32_t ret = conti_->ExecuteContinueData(cmd);
-    EXPECT_EQ(ret, CAN_NOT_FOUND_MODULE_ERR);
+    EXPECT_EQ(ret, INVALID_REMOTE_PARAMETERS_ERR);
 
     cmd = nullptr;
     ret = conti_->ExecuteContinueData(cmd);
@@ -1782,10 +1779,6 @@ HWTEST_F(DSchedContinueTest, ExecuteContinueData_085, TestSize.Level1)
     cmd->srcBundleName_ = "srcBundle";
     cmd->dstBundleName_ = "dstBundle";
     cmd->want_.SetElementName("srcDeviceId", "dstBundle", "abilityName");
-    // Resolve the sink element via the faked bundle info so the run passes
-    // UpdateElementInfo and still covers the post-resolution checks, matching
-    // the element of the faked distributed bundle info.
-    cmd->continueType_ = CONTINUE_TYPE2;
     cmd->callerInfo_.sourceDeviceId = "srcDeviceId";
     conti_->continueInfo_.sourceDeviceId_ = "srcDeviceId";
     conti_->continueInfo_.sinkDeviceId_ = "localDeviceId";
