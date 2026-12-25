@@ -114,8 +114,15 @@ ohos_shared_library("distributed_ability_connection_manager") {
     external_deps += [ "dsoftbus:softbus_client" ]
   }
 
+  defines = []
+
   if (dmsfwk_vpe_enable) {
     external_deps += [ "video_processing_engine:video_processing" ]
+    defines += [ "DMSFWK_VPE_ENABLE" ]
+  }
+
+  if (dmsfwk_av_enable_surface_cache) {
+    defines += [ "ENABLE_SURFACE_BUFFER_CACHE" ]
   }
 
   external_deps += [ "ability_runtime:ability_manager" ]
