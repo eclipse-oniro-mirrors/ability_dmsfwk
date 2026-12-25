@@ -73,17 +73,22 @@ void JsDeviceSelectionListener::CallJsMethod(const std::string& methodName,
         return;
     }
     // js callback should run in js thread
-    auto task = [this, methodName, continuationResults] {
+    // The task is deferred to the js thread, while off() erases the jsCbMap_ entry
+    // that holds the last application-side sptr of this listener and the queued
+    // task is not cancelled. Capture a strong reference so the listener stays
+    // alive until the task runs; the callback lookup then simply finds nothing
+    // after RemoveCallback and returns without touching freed memory.
+    auto task = [listener = sptr<JsDeviceSelectionListener>(this), methodName, continuationResults] {
         napi_handle_scope scope = nullptr;
-        napi_status result = napi_open_handle_scope(this->engine_, &scope);
+        napi_status result = napi_open_handle_scope(listener->engine_, &scope);
         if (result != napi_ok || scope == nullptr) {
             HILOGE("open handle scope failed!");
             return;
         }
 
-        CallJsMethodInner(methodName, continuationResults);
+        listener->CallJsMethodInner(methodName, continuationResults);
 
-        napi_close_handle_scope(this->engine_, scope);
+        napi_close_handle_scope(listener->engine_, scope);
     };
     if (napi_status::napi_ok != napi_send_event(engine_, task, napi_eprio_high)) {
         HILOGE("send event failed!");
@@ -123,16 +128,19 @@ void JsDeviceSelectionListener::CallJsMethod(const std::string& methodName, cons
         return;
     }
     // js callback should run in js thread
-    auto task = [this, methodName, deviceIds]() {
+    // Same lifetime concern as the ContinuationResult overload above: hold a
+    // strong reference in the deferred task, otherwise off() can free this
+    // listener while the task is still queued on the js thread.
+    auto task = [listener = sptr<JsDeviceSelectionListener>(this), methodName, deviceIds]() {
         napi_handle_scope scope = nullptr;
-        napi_status result = napi_open_handle_scope(this->engine_, &scope);
+        napi_status result = napi_open_handle_scope(listener->engine_, &scope);
         if (result != napi_ok || scope == nullptr) {
             HILOGE("open handle scope failed!");
             return;
         }
-        CallJsMethodInner(methodName, deviceIds);
+        listener->CallJsMethodInner(methodName, deviceIds);
 
-        napi_close_handle_scope(this->engine_, scope);
+        napi_close_handle_scope(listener->engine_, scope);
     };
     if (napi_status::napi_ok != napi_send_event(engine_, task, napi_eprio_high)) {
         HILOGE("send event failed!");
@@ -142,13 +150,20 @@ void JsDeviceSelectionListener::CallJsMethod(const std::string& methodName, cons
 void JsDeviceSelectionListener::CallJsMethodInner(const std::string& methodName,
     const std::vector<std::string>& deviceIds)
 {
-    std::lock_guard<std::mutex> jsCallBackMapLock(jsCallBackMapMutex_);
-    auto it = jsCallBackMap_.find(methodName);
-    if (it == jsCallBackMap_.end()) {
-        HILOGE("Callback method %s not found in jsCallBackMap_", methodName.c_str());
-        return;
+    napi_value method = nullptr;
+    {
+        std::lock_guard<std::mutex> jsCallBackMapLock(jsCallBackMapMutex_);
+        auto it = jsCallBackMap_.find(methodName);
+        if (it == jsCallBackMap_.end()) {
+            HILOGE("Callback method %s not found in jsCallBackMap_", methodName.c_str());
+            return;
+        }
+        if (it->second == nullptr) {
+            HILOGE("Callback reference is null for %{public}s", methodName.c_str());
+            return;
+        }
+        method = it->second->GetNapiValue();
     }
-    napi_value method = jsCallBackMap_[methodName]->GetNapiValue();
     if (method == nullptr) {
         HILOGE("Failed to get %{public}s from object", methodName.c_str());
         return;
