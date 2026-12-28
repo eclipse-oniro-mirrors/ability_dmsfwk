@@ -972,8 +972,10 @@ int32_t DSchedContinue::ExecuteContinueData(std::shared_ptr<DSchedContinueDataCm
         return INVALID_PARAMETERS_ERR;
     }
 
+    // UpdateElementInfo only tries to match the sink element info by continueType;
+    // if no match is found, keep the element info passed by the caller.
     if (UpdateElementInfo(cmd) != ERR_OK) {
-        HILOGE("ExecuteContinueData UpdateElementInfo failed.");
+        HILOGW("ExecuteContinueData UpdateElementInfo failed.");
     }
     DurationDumperBeforeStartAbility(cmd);
 
