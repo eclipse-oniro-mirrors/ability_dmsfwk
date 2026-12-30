@@ -2070,6 +2070,7 @@ HWTEST_F(DistributedSchedStubTest, StopExtensionAbilityFromRemoteInner_001, Test
     want.SetElementName("test.test.test", "Ability");
     int32_t callerUid = 0;
     int32_t serviceType = 0;
+    int32_t accountType = 0;
     std::string deviceId = "1234567890abcdefghijklmnopqrstuvwxyz";
     std::vector<std::string> list = {
         "test1",
@@ -2089,6 +2090,7 @@ HWTEST_F(DistributedSchedStubTest, StopExtensionAbilityFromRemoteInner_001, Test
     dataSecond.WriteInt32(serviceType);
     dataSecond.WriteInt32(callerUid);
     dataSecond.WriteString(deviceId);
+    dataSecond.WriteInt32(accountType);
     dataSecond.WriteStringVector(list);
     dataSecond.WriteString(appId);
     dataSecond.WriteString(extraInfo);
@@ -2100,6 +2102,7 @@ HWTEST_F(DistributedSchedStubTest, StopExtensionAbilityFromRemoteInner_001, Test
     dataThird.WriteInt32(serviceType);
     dataThird.WriteInt32(callerUid);
     dataThird.WriteString(deviceId);
+    dataThird.WriteInt32(accountType);
     dataThird.WriteStringVector(list);
     dataThird.WriteString(appId);
     dataThird.WriteString(extraInfoEmptr);
